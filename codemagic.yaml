@@ -99,6 +99,9 @@ workflows:
       - name: Set up code signing
         script: xcode-project use-profiles
 
+      - name: Install pods
+        script: cd ios && pod install --repo-update
+
       - name: Build IPA
         script: |
           flutter build ipa --release \
