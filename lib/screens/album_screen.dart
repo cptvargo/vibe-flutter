@@ -179,21 +179,31 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
 
     return Scaffold(
       backgroundColor: theme.background,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        automaticallyImplyLeading: false,
+        toolbarHeight: 56,
+        leading: _NavButton(icon: Icons.arrow_back_ios_new, size: 18, onTap: () => context.pop()),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: _NavButton(icon: Icons.home_rounded, size: 20, onTap: () => context.go('/')),
+          ),
+        ],
+      ),
       body: Stack(
         children: [
           // ── Scrollable content ───────────────────────────────────────────
-          SafeArea(
-            bottom: false,
-            child: CustomScrollView(
-              slivers: [
+          CustomScrollView(
+            slivers: [
 
                 // ── Art + header ───────────────────────────────────────────
                 SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Room for the floating nav buttons
-                      const SizedBox(height: 60),
 
                       // Album artwork — square card, centered, with glow shadow
                       Padding(
@@ -404,32 +414,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
                 ..._buildTrackSlivers(context, theme),
               ],
             ),
-          ), // SafeArea
 
-          // ── Floating nav buttons ─────────────────────────────────────────
-          // Separate SafeArea overlay so they sit above the scroll content
-          // without pushing the art down or creating dead space.
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Row(
-                children: [
-                  _NavButton(
-                    icon: Icons.arrow_back_ios_new,
-                    size: 18,
-                    onTap: () => context.pop(),
-                  ),
-                  const Spacer(),
-                  _NavButton(
-                    icon: Icons.home_rounded,
-                    size: 20,
-                    onTap: () => context.go('/'),
-                  ),
-                ],
-              ),
-            ),
-          ),
 
           // MiniPlayer
           const Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer()),
@@ -592,6 +577,15 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
                           style: TextStyle(color: theme.accentBright, fontSize: 11,
                               fontWeight: FontWeight.w500),
                         ),
+                        // Resume banner — above controls so it's visible without scrolling
+                        if (_session != null) ...[
+                          const SizedBox(height: 10),
+                          _ResumeBanner(
+                            session:  _session!,
+                            theme:    theme,
+                            onResume: _resume,
+                          ),
+                        ],
                         const SizedBox(height: 14),
                         // Controls
                         Row(
@@ -638,14 +632,6 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
                               ),
                           ],
                         ),
-                        if (_session != null) ...[
-                          const SizedBox(height: 12),
-                          _ResumeBanner(
-                            session:  _session!,
-                            theme:    theme,
-                            onResume: _resume,
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -661,12 +647,15 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
               ],
             ),
           ),
-          // Back button
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: _NavButton(icon: Icons.arrow_back_ios_new, size: 18, onTap: () => context.pop()),
+          // Back button — pinned to top
+          Positioned(
+            top: 0, left: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
+                child: _NavButton(icon: Icons.arrow_back_ios_new, size: 18, onTap: () => context.pop()),
+              ),
             ),
           ),
           const Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer()),

@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -152,6 +153,27 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF06060F),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        automaticallyImplyLeading: false,
+        toolbarHeight: 52,
+        leading: GestureDetector(
+          onTap: () => context.pop(),
+          child: Center(
+            child: Container(
+              width: 36, height: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.black.withAlpha(0x55),
+              ),
+              child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+            ),
+          ),
+        ),
+      ),
       body: Stack(
         children: [
           // ── Full-screen gradient pulled from artist palette ──────────
@@ -168,10 +190,8 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
             ),
           ),
 
-          SafeArea(
-            bottom: false,
-            child: CustomScrollView(
-              slivers: [
+          CustomScrollView(
+            slivers: [
                 // ── Hero ─────────────────────────────────────────────────
                 SliverToBoxAdapter(
                   child: Column(
@@ -388,27 +408,6 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
                   ),
               ],
             ),
-          ),
-
-          // ── Back button ───────────────────────────────────────────────
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 16, top: 8),
-              child: GestureDetector(
-                onTap: () => context.pop(),
-                child: Container(
-                  width: 36, height: 36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.black.withAlpha(0x55),
-                  ),
-                  child: const Icon(Icons.arrow_back_ios_new,
-                      color: Colors.white, size: 18),
-                ),
-              ),
-            ),
-          ),
 
           const Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer()),
         ],
@@ -435,7 +434,7 @@ class _ArtistHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLandscape = MediaQuery.of(context).orientation == Orientation.landscape;
-    final heroHeight  = isLandscape ? 240.0 : 460.0;
+    final heroHeight  = isLandscape ? 280.0 : 460.0;
     final imageUrl    = JellyfinApi.imageUrl(artistId, size: 800);
 
     return SizedBox(
@@ -443,13 +442,30 @@ class _ArtistHero extends StatelessWidget {
       width: double.infinity,
       child: Stack(
         children: [
-          // Full-bleed image — crisp at 800px on any retina screen
+          // Blurred full-bleed background (landscape only) so contain-fit image
+          // doesn't expose a hard edge against a black void
+          if (isLandscape)
+            Positioned.fill(
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                child: CachedNetworkImage(
+                  imageUrl: imageUrl,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  placeholder: (_, _) => const ColoredBox(color: Color(0xFF0D0D1A)),
+                  errorWidget: (_, _, _) => const ColoredBox(color: Color(0xFF0D0D1A)),
+                ),
+              ),
+            ),
+          // Main image — contain in landscape so the full portrait shows unclipped
           Positioned.fill(
             child: CachedNetworkImage(
               imageUrl: imageUrl,
-              fit: BoxFit.cover,
+              fit: isLandscape ? BoxFit.contain : BoxFit.cover,
               alignment: Alignment.topCenter,
-              placeholder: (_, _) => const ColoredBox(color: Color(0xFF0D0D1A)),
+              placeholder: (_, _) => isLandscape
+                  ? const SizedBox.shrink()
+                  : const ColoredBox(color: Color(0xFF0D0D1A)),
               errorWidget: (_, _, _) => ColoredBox(
                 color: const Color(0xFF0D0D1A),
                 child: Center(
@@ -511,7 +527,7 @@ class _ArtistHero extends StatelessWidget {
                   artistName,
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 40,
+                    fontSize: isLandscape ? 28.0 : 40.0,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -1.0,
                     height: 1.0,

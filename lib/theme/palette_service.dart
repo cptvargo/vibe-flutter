@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 // Persistent color cache — keyed by itemId, survives app restarts
 // Same concept as our AsyncStorage cache in React Native but faster (Hive is binary)
 class PaletteService {
-  static const _boxName = 'vibe_palettes_v2';
+  static const _boxName = 'vibe_palettes_v3';
   static Box<Map>? _box;
 
   static Future<void> init() async {

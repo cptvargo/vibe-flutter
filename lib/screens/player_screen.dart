@@ -549,13 +549,13 @@ class _AmbientBackgroundState extends State<_AmbientBackground>
         return Stack(
           fit: StackFit.expand,
           children: [
-            const ColoredBox(color: Colors.black),
+            ColoredBox(color: widget.ambient.backgroundDark),
 
-            // Blurred artwork tint — suppressed for dark albums; white silhouette
-            // art bleeds gray even at low opacity when glowScale is 0.
-            if (gs > 0.05 && widget.artUrl != null)
+            // Blurred artwork tint — always shown so the player reflects album color.
+            // Base opacity 0.30 ensures color even for dark/achromatic albums (gs=0).
+            if (widget.artUrl != null)
               Opacity(
-                opacity: 0.12 * gs,
+                opacity: 0.30 + 0.25 * gs,
                 child: CachedNetworkImage(
                   imageUrl: widget.artUrl!,
                   fit: BoxFit.cover,
@@ -573,7 +573,7 @@ class _AmbientBackgroundState extends State<_AmbientBackground>
                 ),
               ),
 
-            const ColoredBox(color: Color(0x77000000)),
+            const ColoredBox(color: Color(0x33000000)),
 
             DecoratedBox(
               decoration: BoxDecoration(
@@ -2118,7 +2118,15 @@ class _LandscapePlayerBodyState extends ConsumerState<_LandscapePlayerBody> {
 
                     // ── Right panel (controls ↔ queue) ─────────────────────
                     Expanded(
-                      child: AnimatedSwitcher(
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [Color(0x00000000), Color(0x55000000)],
+                          ),
+                        ),
+                        child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 260),
                         switchInCurve:  Curves.easeOutCubic,
                         switchOutCurve: Curves.easeInCubic,
@@ -2153,6 +2161,7 @@ class _LandscapePlayerBodyState extends ConsumerState<_LandscapePlayerBody> {
                               ),
                       ),
                     ),
+                  ),
                   ],
                 ),
               ),

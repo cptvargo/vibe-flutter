@@ -777,12 +777,16 @@ class _OnDeckGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final w     = MediaQuery.of(context).size.width;
-    // 20px side padding × 2 = 40, two 8px column gaps = 16 → total 56
-    // Cap at 150 so cards don't balloon in landscape.
-    final cardW = ((w - 56) / 3).clamp(0.0, 150.0);
+    final w           = MediaQuery.of(context).size.width;
+    final isLandscape = MediaQuery.of(context).orientation == Orientation.landscape;
+    // Landscape: 4 columns, smaller cap so rows fit in the shorter viewport.
+    final columns = isLandscape ? 4 : 3;
+    final gapTotal = 40 + (columns - 1) * 8.0; // 20px side pads + col gaps
+    final maxCard  = isLandscape ? 90.0 : 150.0;
+    final cardW = ((w - gapTotal) / columns).clamp(0.0, maxCard);
+    final rows  = isLandscape ? 2 : 3;
     final itemH = cardW + 46; // square art + 46px for two lines of text
-    final gridH = itemH * 3 + 8 * 2; // 3 rows + 2 row-gaps
+    final gridH = itemH * rows + 8.0 * (rows - 1);
     // Always 3 pages so dots and swiping are always available.
     const kPageCount = 3;
 
@@ -796,9 +800,10 @@ class _OnDeckGrid extends StatelessWidget {
             onPageChanged: onPageChanged,
             itemCount:     kPageCount,
             itemBuilder:   (_, pageIdx) {
-              final start = pageIdx * 9;
+              final perPage = columns * rows;
+              final start = pageIdx * perPage;
               final slice = start < entries.length
-                  ? entries.sublist(start, min(start + 9, entries.length))
+                  ? entries.sublist(start, min(start + perPage, entries.length))
                   : <_DeckEntry>[];
               // Empty page — still swipeable, just shows nothing.
               if (slice.isEmpty) return const SizedBox.expand();
@@ -808,7 +813,7 @@ class _OnDeckGrid extends StatelessWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   padding: EdgeInsets.zero,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount:   3,
+                    crossAxisCount:   columns,
                     crossAxisSpacing: 8,
                     mainAxisSpacing:  8,
                     childAspectRatio: cardW / itemH,

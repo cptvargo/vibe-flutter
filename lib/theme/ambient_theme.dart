@@ -36,28 +36,33 @@ class AmbientTheme {
     final lightHSL  = HSLColor.fromColor(p.lightVibrant);
     final vibrantHSL = HSLColor.fromColor(p.vibrant);
 
-    // ── Predominantly-dark album (black background + any accent) ─────────
-    // Detected via darkMuted being near-black AND achromatic. Even if the
-    // image has a saturated halo or logo, the dark muted swatch reflects the
-    // majority background. Player renders pure black; accents stay white/silver.
+    // ── Predominantly-dark album (black/near-black background) ───────────
+    // Detected via darkMuted being near-black AND achromatic.
+    // Even if vibrant is desaturated, we still use its hue — amplifying
+    // whatever warmth exists so silhouette/dark portraits get their tone.
     final dmHSL = HSLColor.fromColor(p.darkMuted);
     if (p.darkMuted.computeLuminance() < 0.010 && dmHSL.saturation < 0.20) {
-      final light  = lightHSL
-          .withSaturation(lightHSL.saturation.clamp(0.0, 0.12))
-          .withLightness(lightHSL.lightness.clamp(0.75, 0.95))
-          .toColor();
-      final anchor = Colors.white.withAlpha(0xCC);
-      final tail   = Colors.white.withAlpha(0x88);
+      // Pick the swatch with the most hue info (highest saturation)
+      final warmBase = [vibrantHSL, lightHSL, HSLColor.fromColor(p.muted)]
+          .reduce((a, b) => a.saturation >= b.saturation ? a : b);
+      final boostedSat = (warmBase.saturation * 2.5).clamp(0.25, 0.70);
+      final light  = warmBase.withSaturation(boostedSat).withLightness(0.75).toColor();
+      final anchor = warmBase.withSaturation(boostedSat).withLightness(0.45).toColor();
+      final tail   = warmBase.withSaturation(boostedSat * 0.7).withLightness(0.58).toColor();
+      final bgDark = Color.lerp(
+        warmBase.withSaturation(0.20).withLightness(0.06).toColor(),
+        Colors.black, 0.50,
+      ) ?? Colors.black;
 
       return AmbientTheme(
         glowColor:        light,
         artworkGlow:      light,
-        backgroundDark:   Colors.black,
+        backgroundDark:   bgDark,
         playButtonColor:  light,
         playButtonGlow:   light.withAlpha(0xCC),
-        rimColor:         Colors.white.withAlpha(0x55),
-        waveformActive:   Colors.white,
-        waveformInactive: Colors.white.withAlpha(0x55),
+        rimColor:         light.withAlpha(0x55),
+        waveformActive:   light,
+        waveformInactive: Colors.white.withAlpha(0x28),
         waveformAnchor:   anchor,
         waveformTail:     tail,
         glowScale:        0.0,
@@ -65,25 +70,18 @@ class AmbientTheme {
     }
 
     // ── Achromatic (black / grey) ─────────────────────────────────────────
-    // All swatches have near-zero saturation. Boost the hue slightly so the
-    // waveform has a gentle silver-cool or silver-warm tint rather than flat grey.
+    // All swatches have near-zero saturation — amplify whatever hue is present.
     if (maxSat < 0.12) {
-      final hslAnchor = HSLColor.fromColor(p.darkVibrant);
-      final hslTail   = HSLColor.fromColor(p.muted);
-
-      final light  = lightHSL
-          .withSaturation(lightHSL.saturation.clamp(0.15, 0.30))
-          .withLightness(lightHSL.lightness.clamp(0.60, 0.82))
-          .toColor();
-      final anchor = hslAnchor
-          .withSaturation(hslAnchor.saturation.clamp(0.12, 0.25))
-          .withLightness(hslAnchor.lightness.clamp(0.22, 0.42))
-          .toColor();
-      final tail   = hslTail
-          .withSaturation(hslTail.saturation.clamp(0.10, 0.22))
-          .withLightness(hslTail.lightness.clamp(0.38, 0.58))
-          .toColor();
-      final bgDark = Color.lerp(p.darkVibrant, Colors.black, 0.85) ?? Colors.black;
+      final warmBase = [vibrantHSL, lightHSL, HSLColor.fromColor(p.muted)]
+          .reduce((a, b) => a.saturation >= b.saturation ? a : b);
+      final boostedSat = (warmBase.saturation * 3.0).clamp(0.20, 0.55);
+      final light  = warmBase.withSaturation(boostedSat).withLightness(0.72).toColor();
+      final anchor = warmBase.withSaturation(boostedSat).withLightness(0.38).toColor();
+      final tail   = warmBase.withSaturation(boostedSat * 0.7).withLightness(0.52).toColor();
+      final bgDark = Color.lerp(
+        warmBase.withSaturation(0.15).withLightness(0.08).toColor(),
+        Colors.black, 0.65,
+      ) ?? Colors.black;
 
       return AmbientTheme(
         glowColor:        light,
@@ -105,14 +103,17 @@ class AmbientTheme {
     // white space (e.g. white background, white clothing). A small saturated
     // element like hair or a logo can drive maxSat high, but it shouldn't
     // colour the whole player. Carry the hue at very low saturation instead.
-    if (lightHSL.lightness > 0.80 && lightHSL.saturation < 0.25) {
+    // EXCEPTION: if vibrant itself is well-saturated (e.g. warm bokeh behind
+    // a silhouette), fall through to the colored branch for proper warm tones.
+    if (lightHSL.lightness > 0.80 && lightHSL.saturation < 0.25
+        && maxSat < 0.35) {
       final sat    = vibrantHSL.saturation.clamp(0.0, 0.16).toDouble();
       final light  = HSLColor.fromAHSL(1.0, vibrantHSL.hue, sat,        0.74).toColor();
       final anchor = HSLColor.fromAHSL(1.0, vibrantHSL.hue, sat,        0.40).toColor();
       final tail   = HSLColor.fromAHSL(1.0, vibrantHSL.hue, sat * 0.75, 0.56).toColor();
       final bgDark = Color.lerp(
-        HSLColor.fromAHSL(1.0, vibrantHSL.hue, 0.15, 0.08).toColor(),
-        Colors.black, 0.82,
+        HSLColor.fromAHSL(1.0, vibrantHSL.hue, 0.35, 0.18).toColor(),
+        Colors.black, 0.45,
       ) ?? Colors.black;
 
       return AmbientTheme(
@@ -135,7 +136,7 @@ class AmbientTheme {
     final light   = _clampHSL(p.lightVibrant, minL: 0.55, maxL: 0.82, minS: 0.48);
     final anchor  = _clampHSL(p.darkVibrant,  minL: 0.28, maxL: 0.48, minS: 0.40);
     final tail    = _clampHSL(p.muted,        minL: 0.38, maxL: 0.58, minS: 0.18);
-    final bgDark  = Color.lerp(p.darkVibrant, Colors.black, 0.90) ?? Colors.black;
+    final bgDark  = Color.lerp(p.darkVibrant, Colors.black, 0.72) ?? Colors.black;
 
     return AmbientTheme(
       glowColor:        vibrant,
