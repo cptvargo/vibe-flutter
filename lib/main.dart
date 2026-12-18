@@ -71,6 +71,7 @@ Future<void> main() async {
     config: AudioServiceConfig(
       androidNotificationChannelId:   'com.playvibemusic.vibe.audio',
       androidNotificationChannelName: 'Vibe',
+      androidNotificationIcon:        'drawable/ic_notification',
       androidNotificationOngoing:     false,
       androidStopForegroundOnPause:   true,
       // audio_service's iOS native layer only sets MPMediaItemArtwork when
