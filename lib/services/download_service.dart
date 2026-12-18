@@ -237,9 +237,13 @@ class DownloadService {
       // used chunked transfer and didn't set Content-Length).
       await _verifyAudioMagic(path, track.id);
 
-      // Pre-seed CachedNetworkImage's disk cache with the artwork so it's
-      // available offline without any widget changes.
+      // Pre-seed CachedNetworkImage's disk cache with artwork so all widgets
+      // display images offline. Cache album art at every display size, then
+      // cache the artist image as well (used by artist screen hero + avatars).
       await _cacheArtwork(track.artworkUrl);
+      if (track.artistId != null && track.artistId!.isNotEmpty) {
+        await _cacheArtwork(JellyfinApi.imageUrl(track.artistId!, size: 600));
+      }
 
       // Disc + track numbers come from Jellyfin metadata (raw), which is
       // populated when the track was fetched from the album screen.
@@ -304,24 +308,37 @@ class DownloadService {
   }
 
   // Downloads artwork and stores it in CachedNetworkImage's disk cache under
-  // the HTTPS URL key so widgets display it offline without any code changes.
+  // every URL size variant the app uses, so all widgets show artwork offline.
   static Future<void> _cacheArtwork(String artworkUrl) async {
     if (artworkUrl.isEmpty) return;
     try {
       final client = HttpClient();
-      final req = await client.getUrl(Uri.parse(artworkUrl));
+      // Download at the largest size (600) once.
+      final url600 = _artworkVariant(artworkUrl, 600);
+      final req = await client.getUrl(Uri.parse(url600));
       req.headers.add('X-Emby-Authorization', JellyfinApi.authHeader);
       final res = await req.close();
       if (res.statusCode != 200) return;
       final bytes = await consolidateHttpClientResponseBytes(res);
       client.close();
-      await DefaultCacheManager().putFile(
-        artworkUrl,
-        bytes,
-        fileExtension: 'jpg',
-      );
+      // Store the same bytes under every URL key the UI requests so all
+      // CachedNetworkImage calls get a cache hit regardless of their size param.
+      final cache = DefaultCacheManager();
+      for (final size in const [100, 300, 400, 600]) {
+        await cache.putFile(
+          _artworkVariant(artworkUrl, size),
+          bytes,
+          fileExtension: 'jpg',
+        );
+      }
     } catch (_) {}
   }
+
+  // Replace fillHeight/fillWidth in a Jellyfin image URL with [size].
+  static String _artworkVariant(String url, int size) =>
+      url
+          .replaceAll(RegExp(r'fillHeight=\d+'), 'fillHeight=$size')
+          .replaceAll(RegExp(r'fillWidth=\d+'), 'fillWidth=$size');
 
   // Reads the first 12 bytes of a downloaded file and checks for known audio
   // magic headers. Throws if none match, which causes the caller to delete the
