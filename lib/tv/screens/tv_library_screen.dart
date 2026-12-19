@@ -24,17 +24,32 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
   bool _artistsLoading = false;
   int  _tab            = 0;
 
+  final _albumsFirstFocus  = FocusNode(debugLabel: 'albumFirst');
+  final _artistsFirstFocus = FocusNode(debugLabel: 'artistFirst');
+
   @override
   void initState() {
     super.initState();
     _loadAlbums();
   }
 
+  @override
+  void dispose() {
+    _albumsFirstFocus.dispose();
+    _artistsFirstFocus.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadAlbums() async {
     try {
       final result = await JellyfinApi.getAlbums();
       final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-      if (mounted) setState(() { _albums = items; _loading = false; });
+      if (mounted) {
+        setState(() { _albums = items; _loading = false; });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _albumsFirstFocus.requestFocus();
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -46,7 +61,12 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
     try {
       final result = await JellyfinApi.getArtists();
       final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-      if (mounted) setState(() { _artists = items; _artistsLoading = false; });
+      if (mounted) {
+        setState(() { _artists = items; _artistsLoading = false; });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _artistsFirstFocus.requestFocus();
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _artistsLoading = false);
     }
@@ -128,9 +148,10 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
           Expanded(
             child: _tab == 0
                 ? _AlbumGrid(
-                    albums: _albums,
-                    accent: accent,
-                    onTap:  _onAlbumTap,
+                    albums:         _albums,
+                    accent:         accent,
+                    firstFocusNode: _albumsFirstFocus,
+                    onTap:          _onAlbumTap,
                   )
                 : (_artistsLoading
                     ? const Center(child: CircularProgressIndicator(
@@ -138,7 +159,7 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
                     : _ArtistGrid(
                         artists:        _artists,
                         accent:         accent,
-                        autoFocusFirst: true,
+                        firstFocusNode: _artistsFirstFocus,
                         onTap:          _onArtistTap,
                       )),
           ),
@@ -151,15 +172,15 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
 // ── Album grid ────────────────────────────────────────────────────────────────
 class _AlbumGrid extends StatelessWidget {
   final List<Map<String, dynamic>> albums;
-  final Color   accent;
-  final bool    autoFocusFirst;
+  final Color      accent;
+  final FocusNode? firstFocusNode;
   final void Function(Map<String, dynamic>) onTap;
 
   const _AlbumGrid({
     required this.albums,
     required this.accent,
     required this.onTap,
-    this.autoFocusFirst = false,
+    this.firstFocusNode,
   });
 
   static int _cols(BuildContext ctx) {
@@ -202,13 +223,13 @@ class _AlbumGrid extends StatelessWidget {
             final artUrl = JellyfinApi.imageUrl(id, size: 300);
 
             return _GridCard(
-              artUrl:        artUrl,
-              name:          name,
-              artist:        artist,
-              cardSize:      cardSz,
-              accent:        accent,
-              autoFocus:     autoFocusFirst && index == 0,
-              onTap:         () => onTap(album),
+              artUrl:    artUrl,
+              name:      name,
+              artist:    artist,
+              cardSize:  cardSz,
+              accent:    accent,
+              focusNode: index == 0 ? firstFocusNode : null,
+              onTap:     () => onTap(album),
             );
           },
         );
@@ -220,15 +241,15 @@ class _AlbumGrid extends StatelessWidget {
 // ── Artist grid ───────────────────────────────────────────────────────────────
 class _ArtistGrid extends StatelessWidget {
   final List<Map<String, dynamic>> artists;
-  final Color   accent;
-  final bool    autoFocusFirst;
+  final Color      accent;
+  final FocusNode? firstFocusNode;
   final void Function(Map<String, dynamic>) onTap;
 
   const _ArtistGrid({
     required this.artists,
     required this.accent,
     required this.onTap,
-    this.autoFocusFirst = false,
+    this.firstFocusNode,
   });
 
   static int _cols(BuildContext ctx) {
@@ -275,7 +296,7 @@ class _ArtistGrid extends StatelessWidget {
               name:      name,
               cardSize:  cardSz,
               accent:    accent,
-              autoFocus: autoFocusFirst && index == 0,
+              focusNode: index == 0 ? firstFocusNode : null,
               onTap:     () => onTap(artist),
             );
           },
@@ -286,12 +307,12 @@ class _ArtistGrid extends StatelessWidget {
 }
 
 class _ArtistCard extends StatefulWidget {
-  final String  id;
-  final String? imgUrl;
-  final String  name;
-  final double  cardSize;
-  final Color   accent;
-  final bool    autoFocus;
+  final String     id;
+  final String?    imgUrl;
+  final String     name;
+  final double     cardSize;
+  final Color      accent;
+  final FocusNode? focusNode;
   final VoidCallback onTap;
 
   const _ArtistCard({
@@ -301,7 +322,7 @@ class _ArtistCard extends StatefulWidget {
     required this.cardSize,
     required this.accent,
     required this.onTap,
-    this.autoFocus = false,
+    this.focusNode,
   });
 
   @override State<_ArtistCard> createState() => _ArtistCardState();
@@ -332,7 +353,7 @@ class _ArtistCardState extends State<_ArtistCard> {
     final sz = widget.cardSize;
     return RepaintBoundary(
       child: Focus(
-        autofocus:     widget.autoFocus,
+        focusNode:     widget.focusNode,
         onFocusChange: _onFocusChange,
         onKeyEvent: (_, event) {
           if (event is KeyDownEvent &&
@@ -415,12 +436,12 @@ class _ArtistCardState extends State<_ArtistCard> {
 // - No BoxShadow: GPU compositing layer eliminated
 // - mainAxisSize.min: Column never tries to expand beyond its content
 class _GridCard extends StatefulWidget {
-  final String    artUrl;
-  final String    name;
-  final String    artist;
-  final double    cardSize;
-  final Color     accent;
-  final bool      autoFocus;
+  final String     artUrl;
+  final String     name;
+  final String     artist;
+  final double     cardSize;
+  final Color      accent;
+  final FocusNode? focusNode;
   final VoidCallback onTap;
 
   const _GridCard({
@@ -430,7 +451,7 @@ class _GridCard extends StatefulWidget {
     required this.cardSize,
     required this.accent,
     required this.onTap,
-    this.autoFocus = false,
+    this.focusNode,
   });
 
   @override
@@ -463,7 +484,7 @@ class _GridCardState extends State<_GridCard> {
 
     return RepaintBoundary(
       child: Focus(
-        autofocus:     widget.autoFocus,
+        focusNode:     widget.focusNode,
         onFocusChange: _onFocusChange,
         onKeyEvent: (node, event) {
           if (event is KeyDownEvent &&
@@ -720,7 +741,8 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
                               onTap:  () => Navigator.maybePop(context),
                             ),
                             const SizedBox(height: 28),
-                            AspectRatio(
+                            Expanded(
+                              child: AspectRatio(
                               aspectRatio: 1,
                               child: Container(
                                 decoration: BoxDecoration(
@@ -749,7 +771,7 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
                                   ),
                                 ),
                               ),
-                            ),
+                            )),  // AspectRatio + Expanded
                             const SizedBox(height: 20),
                             Text(
                               widget.albumName,
@@ -875,6 +897,7 @@ class _DetailPlayButtonState extends State<_DetailPlayButton> {
   @override
   Widget build(BuildContext context) {
     return Focus(
+      autofocus:     true,
       onFocusChange: (v) => setState(() => _focused = v),
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent &&
@@ -1055,17 +1078,30 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
   List<Map<String, dynamic>> _albums  = [];
   bool                       _loading = true;
 
+  final _gridFirstFocus = FocusNode(debugLabel: 'artistAlbumFirst');
+
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  @override
+  void dispose() {
+    _gridFirstFocus.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     try {
       final result = await JellyfinApi.getArtistAlbums(widget.artistId);
       final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-      if (mounted) setState(() { _albums = items; _loading = false; });
+      if (mounted) {
+        setState(() { _albums = items; _loading = false; });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _gridFirstFocus.requestFocus();
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -1148,10 +1184,10 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
                             ? const Center(child: CircularProgressIndicator(
                                 color: Color(0xFF7C3AED), strokeWidth: 2))
                             : _AlbumGrid(
-                                albums:          _albums,
-                                accent:          ambient.waveformActive,
-                                autoFocusFirst:  true,
-                                onTap:           _openAlbum,
+                                albums:         _albums,
+                                accent:         ambient.waveformActive,
+                                firstFocusNode: _gridFirstFocus,
+                                onTap:          _openAlbum,
                               ),
                       ),
                     ],
