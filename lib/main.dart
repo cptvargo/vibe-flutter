@@ -13,6 +13,7 @@ import 'config/jellyfin_config.dart';
 import 'config/vibe_config.dart';
 import 'navigation/router.dart';
 import 'tv/tv_app.dart';
+import 'widgets/splash_overlay.dart';
 import 'providers/connection_notifier.dart';
 import 'theme/palette_service.dart';
 import 'services/download_service.dart';
@@ -157,9 +158,8 @@ class VibeApp extends ConsumerWidget {
       title:                      'Vibe',
       debugShowCheckedModeBanner: false,
       routerConfig:               router,
-      // Bouncing scroll physics everywhere — matches the iOS feel
-      // even on Android. Makes lists feel premium rather than abrupt.
       scrollBehavior:             const _VibeScrollBehavior(),
+      builder: (context, child) => SplashOverlay(child: child!),
       theme: ThemeData(
         brightness:              Brightness.dark,
         scaffoldBackgroundColor: Colors.black,

@@ -1,5 +1,6 @@
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import '../widgets/splash_overlay.dart';
 import 'tv_shell.dart';
 
 class TvVibeApp extends StatelessWidget {
@@ -24,6 +25,7 @@ class TvVibeApp extends StatelessWidget {
       ),
       // No routes — TV experience is a single shell with internal tab switching.
       home: const TvShell(),
+      builder: (context, child) => SplashOverlay(child: child!),
     );
   }
 }
