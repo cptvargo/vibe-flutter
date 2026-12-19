@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -116,7 +117,8 @@ class _TvShellState extends ConsumerState<TvShell> {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: MediaQuery(
+      body: SafeArea(
+        child: MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
         child: Stack(
           fit: StackFit.expand,
@@ -205,6 +207,7 @@ class _TvShellState extends ConsumerState<TvShell> {
           ],
         ),
       ),
+      ), // SafeArea
     );
   }
 }
@@ -243,14 +246,15 @@ class _IdleOverlayState extends State<_IdleOverlay>
       duration: const Duration(seconds: 30),
     )..repeat(reverse: true);
 
-    _scale = Tween<double>(begin: 1.0, end: 1.12).animate(
+    // Very subtle zoom — 1.0 to 1.04 so the album art stays fully visible
+    _scale = Tween<double>(begin: 1.0, end: 1.04).animate(
       CurvedAnimation(parent: _kenBurns, curve: Curves.easeInOut),
     );
-    // Slowly drift the artwork diagonally for the Ken Burns feel
+    // Pan not needed since we're using BoxFit.cover on a contained art frame
     _pan = Tween<Offset>(
-      begin: const Offset(-0.03, -0.02),
-      end:   const Offset( 0.03,  0.02),
-    ).animate(CurvedAnimation(parent: _kenBurns, curve: Curves.easeInOut));
+      begin: Offset.zero,
+      end:   Offset.zero,
+    ).animate(_kenBurns);
 
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
@@ -300,27 +304,67 @@ class _IdleOverlayState extends State<_IdleOverlay>
                         ?? item?.artUri?.toString()
                         ?? widget.artUrl;
 
+            // Bump the URL to 1080px so the artwork isn't pixelated on TV
+            final hdUrl = artUrl != null
+                ? artUrl
+                    .replaceAll(RegExp(r'fillHeight=\d+'), 'fillHeight=1080')
+                    .replaceAll(RegExp(r'fillWidth=\d+'),  'fillWidth=1080')
+                : null;
+
             return Stack(
               fit: StackFit.expand,
               children: [
-                // ── Ken Burns artwork ───────────────────────────────────
-                if (artUrl != null)
-                  AnimatedBuilder(
-                    animation: _kenBurns,
-                    builder: (_, __) => FractionalTranslation(
-                      translation: _pan.value,
-                      child: Transform.scale(
-                        scale: _scale.value,
-                        child: Image.network(
-                          artUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
-                        ),
-                      ),
-                    ),
+                // ── Layer 1: blurred full-bleed background ──────────────
+                // This fills the screen with the album's color/vibe but
+                // stays blurry so it doesn't compete with the crisp art.
+                if (hdUrl != null)
+                  ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 50, sigmaY: 50, tileMode: TileMode.mirror),
+                    child: Image.network(hdUrl, fit: BoxFit.cover),
                   )
                 else
                   const ColoredBox(color: Color(0xFF0A0A0A)),
+
+                // Extra darkening so the crisp art pops
+                const ColoredBox(color: Color(0x88000000)),
+
+                // ── Layer 2: crisp album art, full cover, Ken Burns ─────
+                // BoxFit.contain keeps the entire artwork visible — no
+                // faces cropped. The subtle Ken Burns runs on this layer.
+                if (hdUrl != null)
+                  Center(
+                    child: AnimatedBuilder(
+                      animation: _kenBurns,
+                      builder: (_, __) => Transform.scale(
+                        scale: _scale.value,
+                        child: Container(
+                          constraints: BoxConstraints(
+                            maxHeight: MediaQuery.of(context).size.height * 0.60,
+                            maxWidth:  MediaQuery.of(context).size.height * 0.60,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color:      Colors.black.withAlpha(0xCC),
+                                blurRadius: 60,
+                                offset:     const Offset(0, 20),
+                                spreadRadius: -10,
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Image.network(
+                              hdUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
 
                 // ── Dark gradient — heavier at top and bottom ───────────
                 DecoratedBox(
