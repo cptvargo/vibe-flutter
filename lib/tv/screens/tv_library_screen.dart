@@ -206,8 +206,11 @@ class _AlbumGrid extends StatelessWidget {
         // mainAxisExtent = image height + 8 gap + ~18 title + ~14 subtitle + 10 slack
         final cellHeight = cardSz + 50;
 
-        return GridView.builder(
-          padding: const EdgeInsets.only(bottom: 32),
+        return FocusTraversalGroup(
+          policy: ReadingOrderTraversalPolicy(),
+          child: GridView.builder(
+          padding:      const EdgeInsets.only(bottom: 32),
+          cacheExtent:  800,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount:   cols,
             crossAxisSpacing: 20,
@@ -232,7 +235,7 @@ class _AlbumGrid extends StatelessWidget {
               onTap:     () => onTap(album),
             );
           },
-        );
+        ));  // FocusTraversalGroup + GridView
       },
     );
   }
@@ -275,8 +278,11 @@ class _ArtistGrid extends StatelessWidget {
       builder: (context, constraints) {
         final cardSz = ((constraints.maxWidth - 20.0 * (cols - 1)) / cols)
             .clamp(80.0, 240.0);
-        return GridView.builder(
-          padding: const EdgeInsets.only(bottom: 32),
+        return FocusTraversalGroup(
+          policy: ReadingOrderTraversalPolicy(),
+          child: GridView.builder(
+          padding:      const EdgeInsets.only(bottom: 32),
+          cacheExtent:  800,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount:   cols,
             crossAxisSpacing: 20,
@@ -300,7 +306,7 @@ class _ArtistGrid extends StatelessWidget {
               onTap:     () => onTap(artist),
             );
           },
-        );
+        ));  // FocusTraversalGroup + GridView
       },
     );
   }
@@ -334,18 +340,6 @@ class _ArtistCardState extends State<_ArtistCard> {
   void _onFocusChange(bool hasFocus) {
     if (!mounted) return;
     setState(() => _focused = hasFocus);
-    if (hasFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _focused) {
-          Scrollable.maybeOf(context)?.position.ensureVisible(
-            context.findRenderObject()!,
-            alignment: 0.3,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
-      });
-    }
   }
 
   @override
@@ -464,18 +458,6 @@ class _GridCardState extends State<_GridCard> {
   void _onFocusChange(bool hasFocus) {
     if (!mounted) return;
     setState(() => _focused = hasFocus);
-    if (hasFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _focused) {
-          Scrollable.maybeOf(context)?.position.ensureVisible(
-            context.findRenderObject()!,
-            alignment: 0.3,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
-      });
-    }
   }
 
   @override
@@ -697,6 +679,12 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
     final handler = ref.read(audioHandlerProvider);
     final vibeTrackList = _tracks.map((j) => VibeTrack.fromJellyfin(j)).toList();
     await handler.playTracks(vibeTrackList, startIndex: index);
+    if (!mounted) return;
+    Navigator.of(context).push(PageRouteBuilder(
+      pageBuilder: (_, anim, __) =>
+          FadeTransition(opacity: anim, child: const TvNowPlayingScreen()),
+      transitionDuration: const Duration(milliseconds: 280),
+    ));
   }
 
   Future<void> _playAll() => _playFrom(0);
@@ -814,10 +802,11 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
                               itemBuilder: (context, index) {
                                 final t = _tracks[index];
                                 return _TrackRow(
-                                  index:  index,
-                                  track:  t,
-                                  accent: ambient.waveformActive,
-                                  onTap:  () => _playFrom(index),
+                                  index:     index,
+                                  track:     t,
+                                  accent:    ambient.waveformActive,
+                                  autoFocus: index == 0,
+                                  onTap:     () => _playFrom(index),
                                 );
                               },
                             ),
@@ -897,7 +886,6 @@ class _DetailPlayButtonState extends State<_DetailPlayButton> {
   @override
   Widget build(BuildContext context) {
     return Focus(
-      autofocus:     true,
       onFocusChange: (v) => setState(() => _focused = v),
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent &&
@@ -945,6 +933,7 @@ class _TrackRow extends StatefulWidget {
   final int                  index;
   final Map<String, dynamic> track;
   final Color                accent;
+  final bool                 autoFocus;
   final VoidCallback         onTap;
 
   const _TrackRow({
@@ -952,6 +941,7 @@ class _TrackRow extends StatefulWidget {
     required this.track,
     required this.accent,
     required this.onTap,
+    this.autoFocus = false,
   });
 
   @override State<_TrackRow> createState() => _TrackRowState();
@@ -976,21 +966,8 @@ class _TrackRowState extends State<_TrackRow> {
     final accent = widget.accent;
 
     return Focus(
-      onFocusChange: (v) {
-        setState(() => _focused = v);
-        if (v) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _focused) {
-              Scrollable.maybeOf(context)?.position.ensureVisible(
-                context.findRenderObject()!,
-                alignment: 0.5,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
-              );
-            }
-          });
-        }
-      },
+      autofocus:     widget.autoFocus,
+      onFocusChange: (v) => setState(() => _focused = v),
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent &&
             (event.logicalKey == LogicalKeyboardKey.select ||
