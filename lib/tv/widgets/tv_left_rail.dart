@@ -5,15 +5,26 @@ import '../tv_tab.dart';
 const _kRailW = 68.0;
 
 class TvLeftRail extends StatelessWidget {
-  final TvTab   selected;
-  final Color   accentColor;
+  final TvTab      selected;
+  final Color      accentColor;
   final void Function(TvTab) onSelect;
+  final VoidCallback           onRailRight;
+
+  // External FocusNodes owned by TvShell so the shell can jump focus here
+  // when the user presses D-pad Left from the content area.
+  final FocusNode homeFocusNode;
+  final FocusNode libraryFocusNode;
+  final FocusNode searchFocusNode;
 
   const TvLeftRail({
     super.key,
     required this.selected,
     required this.accentColor,
     required this.onSelect,
+    required this.onRailRight,
+    required this.homeFocusNode,
+    required this.libraryFocusNode,
+    required this.searchFocusNode,
   });
 
   @override
@@ -31,8 +42,8 @@ class TvLeftRail extends StatelessWidget {
             child: Text(
               'V',
               style: TextStyle(
-                color: accentColor,
-                fontSize: 28,
+                color:      accentColor,
+                fontSize:   28,
                 fontWeight: FontWeight.w900,
                 letterSpacing: -1,
               ),
@@ -44,7 +55,9 @@ class TvLeftRail extends StatelessWidget {
             label:       'Home',
             selected:    selected == TvTab.home,
             accentColor: accentColor,
+            focusNode:   homeFocusNode,
             onTap:       () => onSelect(TvTab.home),
+            onRight:     onRailRight,
           ),
           const SizedBox(height: 8),
           _RailItem(
@@ -52,7 +65,9 @@ class TvLeftRail extends StatelessWidget {
             label:       'Library',
             selected:    selected == TvTab.library,
             accentColor: accentColor,
+            focusNode:   libraryFocusNode,
             onTap:       () => onSelect(TvTab.library),
+            onRight:     onRailRight,
           ),
           const SizedBox(height: 8),
           _RailItem(
@@ -60,18 +75,21 @@ class TvLeftRail extends StatelessWidget {
             label:       'Search',
             selected:    selected == TvTab.search,
             accentColor: accentColor,
+            focusNode:   searchFocusNode,
             onTap:       () => onSelect(TvTab.search),
+            onRight:     onRailRight,
           ),
 
           const Spacer(),
 
-          // Bottom: settings placeholder
           _RailItem(
             icon:        Icons.tune_rounded,
             label:       'Settings',
             selected:    false,
             accentColor: accentColor,
+            focusNode:   FocusNode(),
             onTap:       () {},
+            onRight:     onRailRight,
           ),
           const SizedBox(height: 28),
         ],
@@ -81,18 +99,22 @@ class TvLeftRail extends StatelessWidget {
 }
 
 class _RailItem extends StatefulWidget {
-  final IconData icon;
-  final String   label;
-  final bool     selected;
-  final Color    accentColor;
+  final IconData     icon;
+  final String       label;
+  final bool         selected;
+  final Color        accentColor;
+  final FocusNode    focusNode;
   final VoidCallback onTap;
+  final VoidCallback onRight;
 
   const _RailItem({
     required this.icon,
     required this.label,
     required this.selected,
     required this.accentColor,
+    required this.focusNode,
     required this.onTap,
+    required this.onRight,
   });
 
   @override
@@ -107,12 +129,20 @@ class _RailItemState extends State<_RailItem> {
     final active = widget.selected || _focused;
 
     return Focus(
+      focusNode:    widget.focusNode,
       onFocusChange: (v) => setState(() => _focused = v),
       onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            (event.logicalKey == LogicalKeyboardKey.select ||
-             event.logicalKey == LogicalKeyboardKey.enter)) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+        if (event.logicalKey == LogicalKeyboardKey.select ||
+            event.logicalKey == LogicalKeyboardKey.enter  ||
+            event.logicalKey == LogicalKeyboardKey.gameButtonA) {
           widget.onTap();
+          return KeyEventResult.handled;
+        }
+        // D-pad Right from the rail → move into content
+        if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          widget.onRight();
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
@@ -145,12 +175,9 @@ class _RailItemState extends State<_RailItem> {
                     ? widget.accentColor
                     : Colors.white.withAlpha(0x55),
               ),
-              // Active indicator — thin bar on the right edge
               if (widget.selected)
                 Positioned(
-                  right: 0,
-                  top:   8,
-                  bottom: 8,
+                  right: 0, top: 8, bottom: 8,
                   child: Container(
                     width: 3,
                     decoration: BoxDecoration(
