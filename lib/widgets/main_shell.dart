@@ -49,6 +49,7 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   String _activeTab = 'home';
   StreamSubscription<MediaItem?>? _mediaSub;
+  String? _currentTrackId;
 
   @override
   void initState() {
@@ -73,19 +74,25 @@ class _MainShellState extends ConsumerState<MainShell> {
     _mediaSub = handler.mediaItem.listen((item) async {
       if (!mounted || item == null) return;
 
+      // Track which item this callback is for so stale async results don't win.
+      _currentTrackId = item.id;
+      final capturedId = item.id;
+
       // Instant bootstrap: decode the BlurHash DC component (average color) so
       // the player shows a close approximation of the album color immediately,
       // before the network palette extraction completes.
       final blurHash  = item.extras?['blurHash'] as String?;
       final bootstrap = PaletteService.fromBlurHash(blurHash);
-      if (bootstrap != null && mounted) {
+      if (bootstrap != null && mounted && _currentTrackId == capturedId) {
         ref.read(paletteProvider.notifier).state = bootstrap;
       }
 
       final colorUrl = item.extras?['colorUrl'] as String?;
       if (colorUrl == null || colorUrl.isEmpty) return;
-      final palette = await PaletteService.extractFromUrl(colorUrl, item.id);
-      if (palette != null && mounted) {
+      final palette = await PaletteService.extractFromUrl(colorUrl, capturedId);
+      // Only apply if this track is still the current one — prevents a stale
+      // async extraction from a previous track overwriting the correct palette.
+      if (palette != null && mounted && _currentTrackId == capturedId) {
         ref.read(paletteProvider.notifier).state = palette;
       }
     });
