@@ -18,9 +18,11 @@ class TvLibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
-  List<Map<String, dynamic>> _albums  = [];
-  bool                       _loading = true;
-  int                        _tab     = 0;
+  List<Map<String, dynamic>> _albums   = [];
+  List<Map<String, dynamic>> _artists  = [];
+  bool _loading        = true;
+  bool _artistsLoading = false;
+  int  _tab            = 0;
 
   @override
   void initState() {
@@ -36,6 +38,31 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _loadArtists() async {
+    if (_artistsLoading || _artists.isNotEmpty) return;
+    setState(() => _artistsLoading = true);
+    try {
+      final result = await JellyfinApi.getArtists();
+      final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      if (mounted) setState(() { _artists = items; _artistsLoading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _artistsLoading = false);
+    }
+  }
+
+  void _onArtistTap(Map<String, dynamic> artist) {
+    final id   = artist['Id']   as String? ?? '';
+    final name = artist['Name'] as String? ?? '';
+    if (id.isEmpty) return;
+    Navigator.of(context).push(PageRouteBuilder(
+      pageBuilder: (_, anim, __) => FadeTransition(
+        opacity: anim,
+        child: TvArtistAlbumsScreen(artistId: id, artistName: name),
+      ),
+      transitionDuration: const Duration(milliseconds: 250),
+    ));
   }
 
   void _onAlbumTap(Map<String, dynamic> album) {
@@ -90,17 +117,29 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
                 labels:   const ['Albums', 'Artists'],
                 selected: _tab,
                 accent:   accent,
-                onSelect: (i) => setState(() => _tab = i),
+                onSelect: (i) {
+                  setState(() => _tab = i);
+                  if (i == 1) _loadArtists();
+                },
               ),
             ],
           ),
           const SizedBox(height: 24),
           Expanded(
-            child: _AlbumGrid(
-              albums: _albums,
-              accent: accent,
-              onTap:  _onAlbumTap,
-            ),
+            child: _tab == 0
+                ? _AlbumGrid(
+                    albums: _albums,
+                    accent: accent,
+                    onTap:  _onAlbumTap,
+                  )
+                : (_artistsLoading
+                    ? const Center(child: CircularProgressIndicator(
+                        color: Color(0xFF7C3AED), strokeWidth: 2))
+                    : _ArtistGrid(
+                        artists: _artists,
+                        accent:  accent,
+                        onTap:   _onArtistTap,
+                      )),
           ),
         ],
       ),
@@ -170,6 +209,192 @@ class _AlbumGrid extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+// ── Artist grid ───────────────────────────────────────────────────────────────
+class _ArtistGrid extends StatelessWidget {
+  final List<Map<String, dynamic>> artists;
+  final Color   accent;
+  final void Function(Map<String, dynamic>) onTap;
+
+  const _ArtistGrid({
+    required this.artists,
+    required this.accent,
+    required this.onTap,
+  });
+
+  static int _cols(BuildContext ctx) {
+    final w = MediaQuery.of(ctx).size.width;
+    if (w > 1400) return 7;
+    if (w > 1100) return 6;
+    if (w >  800) return 5;
+    return 4;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (artists.isEmpty) {
+      return Center(
+        child: Text(
+          'No artists found',
+          style: TextStyle(color: Colors.white.withAlpha(0x55), fontSize: 16),
+        ),
+      );
+    }
+    final cols = _cols(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardSz = ((constraints.maxWidth - 20.0 * (cols - 1)) / cols)
+            .clamp(80.0, 240.0);
+        return GridView.builder(
+          padding: const EdgeInsets.only(bottom: 32),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount:   cols,
+            crossAxisSpacing: 20,
+            mainAxisSpacing:  28,
+            mainAxisExtent:   cardSz + 50,
+          ),
+          itemCount: artists.length,
+          itemBuilder: (context, index) {
+            final artist = artists[index];
+            final id     = artist['Id']   as String? ?? '';
+            final name   = artist['Name'] as String? ?? '';
+            final imgUrl = id.isNotEmpty ? JellyfinApi.imageUrl(id, size: 300) : null;
+
+            return _ArtistCard(
+              id:       id,
+              imgUrl:   imgUrl,
+              name:     name,
+              cardSize: cardSz,
+              accent:   accent,
+              onTap:    () => onTap(artist),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _ArtistCard extends StatefulWidget {
+  final String  id;
+  final String? imgUrl;
+  final String  name;
+  final double  cardSize;
+  final Color   accent;
+  final VoidCallback onTap;
+
+  const _ArtistCard({
+    required this.id,
+    required this.imgUrl,
+    required this.name,
+    required this.cardSize,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override State<_ArtistCard> createState() => _ArtistCardState();
+}
+
+class _ArtistCardState extends State<_ArtistCard> {
+  bool _focused = false;
+
+  void _onFocusChange(bool hasFocus) {
+    if (!mounted) return;
+    setState(() => _focused = hasFocus);
+    if (hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _focused) {
+          Scrollable.maybeOf(context)?.position.ensureVisible(
+            context.findRenderObject()!,
+            alignment: 0.3,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sz = widget.cardSize;
+    return RepaintBoundary(
+      child: Focus(
+        onFocusChange: _onFocusChange,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              (event.logicalKey == LogicalKeyboardKey.select ||
+               event.logicalKey == LogicalKeyboardKey.enter)) {
+            widget.onTap();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale:    _focused ? 1.06 : 1.0,
+            duration: const Duration(milliseconds: 150),
+            curve:    Curves.easeOut,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Circular artist image
+                Container(
+                  width:  sz,
+                  height: sz,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: _focused ? widget.accent : Colors.transparent,
+                      width: 3,
+                    ),
+                  ),
+                  child: ClipOval(
+                    child: widget.imgUrl != null
+                        ? CachedNetworkImage(
+                            imageUrl:    widget.imgUrl!,
+                            fit:         BoxFit.cover,
+                            placeholder: (_, _) =>
+                                const ColoredBox(color: Color(0xFF16162A)),
+                            errorWidget: (_, _, _) => const ColoredBox(
+                              color: Color(0xFF16162A),
+                              child: Center(
+                                child: Icon(Icons.person_rounded,
+                                    color: Colors.white24, size: 40),
+                              ),
+                            ),
+                          )
+                        : const ColoredBox(
+                            color: Color(0xFF16162A),
+                            child: Center(
+                              child: Icon(Icons.person_rounded,
+                                  color: Colors.white24, size: 40),
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  widget.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color:      _focused ? Colors.white : Colors.white.withAlpha(0xCC),
+                    fontSize:   13,
+                    fontWeight: _focused ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -788,6 +1013,137 @@ class _TrackRowState extends State<_TrackRow> {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+//  TV Artist Albums Screen
+// ════════════════════════════════════════════════════════════════════════════
+class TvArtistAlbumsScreen extends ConsumerStatefulWidget {
+  final String artistId;
+  final String artistName;
+
+  const TvArtistAlbumsScreen({
+    super.key,
+    required this.artistId,
+    required this.artistName,
+  });
+
+  @override
+  ConsumerState<TvArtistAlbumsScreen> createState() => _TvArtistAlbumsState();
+}
+
+class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
+  List<Map<String, dynamic>> _albums  = [];
+  bool                       _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final result = await JellyfinApi.getArtistAlbums(widget.artistId);
+      final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      if (mounted) setState(() { _albums = items; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _openAlbum(Map<String, dynamic> album) {
+    final id    = album['Id']          as String? ?? '';
+    final name  = album['Name']        as String? ?? '';
+    final artist = album['AlbumArtist'] as String? ?? widget.artistName;
+    if (id.isEmpty) return;
+    Navigator.of(context).push(PageRouteBuilder(
+      pageBuilder: (_, anim, __) => FadeTransition(
+        opacity: anim,
+        child: TvAlbumDetailScreen(
+          albumId:    id,
+          albumName:  name,
+          artistName: artist,
+          artUrl:     JellyfinApi.imageUrl(id, size: 600),
+        ),
+      ),
+      transitionDuration: const Duration(milliseconds: 250),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ambient = ref.watch(ambientThemeProvider);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+        child: Focus(
+          autofocus: false,
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent &&
+                (event.logicalKey == LogicalKeyboardKey.goBack ||
+                 event.logicalKey == LogicalKeyboardKey.escape)) {
+              Navigator.maybePop(context);
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              TvAmbientBackground(ambient: ambient),
+              const ColoredBox(color: Color(0x44000000)),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(40, 32, 40, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _DetailBackButton(
+                            accent: ambient.waveformActive,
+                            onTap:  () => Navigator.maybePop(context),
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            child: Text(
+                              widget.artistName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Expanded(
+                        child: _loading
+                            ? const Center(child: CircularProgressIndicator(
+                                color: Color(0xFF7C3AED), strokeWidth: 2))
+                            : _AlbumGrid(
+                                albums: _albums,
+                                accent: ambient.waveformActive,
+                                onTap:  _openAlbum,
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),

@@ -122,7 +122,7 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
     final ambient = ref.watch(ambientThemeProvider);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 28, 24, 24),
+      padding: const EdgeInsets.fromLTRB(32, 20, 24, 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -202,14 +202,10 @@ class _TheStageState extends State<_TheStage> {
               widget.onOpenPlayer();
               return KeyEventResult.handled;
             }
-            if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-              widget.handler.skipToPrevious();
-              return KeyEventResult.handled;
-            }
-            if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-              widget.handler.skipToNext();
-              return KeyEventResult.handled;
-            }
+            // Do NOT intercept D-pad arrows here — let them drive focus
+            // traversal normally. D-pad Right moves focus to the On Deck
+            // carousel; D-pad Left bubbles up to the shell boundary handler
+            // which then jumps to the left rail.
             return KeyEventResult.ignored;
           },
           child: GestureDetector(
@@ -355,19 +351,6 @@ class _TheStageState extends State<_TheStage> {
                     ),
                   ],
 
-                  if (_focused && item != null) ...[
-                    const SizedBox(height: 14),
-                    Center(
-                      child: Text(
-                        'Press OK to open full player',
-                        style: TextStyle(
-                          color:       accent.withAlpha(0x88),
-                          fontSize:    11,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -473,36 +456,36 @@ class _ContentSections extends StatelessWidget {
     final deckMarked   = onDeck.map(_markPlaying).toList();
     final recentMarked = recentAlbums.map(_markPlaying).toList();
 
-    return SingleChildScrollView(
-      physics: const NeverScrollableScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (deckMarked.isNotEmpty) ...[
-            TvCarousel(
-              title:       'Jump Back In',
-              items:       deckMarked,
-              accentColor: ambient.waveformActive,
-              cardSize:    _cardSize(context),
-              onItemTap:   (item) => onAlbumTap(item.id),
-            ),
-            const SizedBox(height: 36),
-          ],
-          if (recentMarked.isNotEmpty)
-            TvCarousel(
-              title:       'Recently Added',
-              items:       recentMarked,
-              accentColor: ambient.waveformActive,
-              cardSize:    _cardSize(context),
-              onItemTap:   (item) => onAlbumTap(item.id),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (deckMarked.isNotEmpty) ...[
+          TvCarousel(
+            title:       'Jump Back In',
+            items:       deckMarked,
+            accentColor: ambient.waveformActive,
+            cardSize:    _cardSize(context),
+            onItemTap:   (item) => onAlbumTap(item.id),
+          ),
+          const SizedBox(height: 20),
         ],
-      ),
+        if (recentMarked.isNotEmpty)
+          TvCarousel(
+            title:       'Recently Added',
+            items:       recentMarked,
+            accentColor: ambient.waveformActive,
+            cardSize:    _cardSize(context),
+            onItemTap:   (item) => onAlbumTap(item.id),
+          ),
+      ],
     );
   }
 
   static double _cardSize(BuildContext ctx) {
     final h = MediaQuery.of(ctx).size.height;
-    return (h * 0.22).clamp(130.0, 200.0);
+    // Keep two carousels + 20px gap within the available height.
+    // On the Onn (540 logical px): 540*0.20=108, clamped to 115.
+    // Two carousels: 2*(33 title + 115+60 card) + 20 gap ≈ 436px < 496 available.
+    return (h * 0.20).clamp(115.0, 170.0);
   }
 }

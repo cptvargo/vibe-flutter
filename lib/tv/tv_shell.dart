@@ -124,14 +124,7 @@ class _TvShellState extends ConsumerState<TvShell> {
           fit: StackFit.expand,
           children: [
             // ── Ambient background ─────────────────────────────────────
-            StreamBuilder<PlaybackState>(
-              stream: handler.playbackState,
-              builder: (_, snap) => TvAmbientBackground(
-                ambient:   ambient,
-                artUrl:    artUrl,
-                isPlaying: snap.data?.playing ?? false,
-              ),
-            ),
+            TvAmbientBackground(ambient: ambient, artUrl: artUrl),
 
             // ── Main layout: left rail + content ───────────────────────
             Row(
@@ -328,9 +321,9 @@ class _IdleOverlayState extends State<_IdleOverlay>
                 // Extra darkening so the crisp art pops
                 const ColoredBox(color: Color(0x88000000)),
 
-                // ── Layer 2: crisp album art, full cover, Ken Burns ─────
-                // BoxFit.contain keeps the entire artwork visible — no
-                // faces cropped. The subtle Ken Burns runs on this layer.
+                // ── Layer 2: crisp album art — primary hero ────────────
+                // Art takes center stage at 78% of screen height.
+                // The subtle Ken Burns zoom plays on this layer.
                 if (hdUrl != null)
                   Center(
                     child: AnimatedBuilder(
@@ -339,25 +332,29 @@ class _IdleOverlayState extends State<_IdleOverlay>
                         scale: _scale.value,
                         child: Container(
                           constraints: BoxConstraints(
-                            maxHeight: MediaQuery.of(context).size.height * 0.60,
-                            maxWidth:  MediaQuery.of(context).size.height * 0.60,
+                            maxHeight: MediaQuery.of(context).size.height * 0.78,
+                            maxWidth:  MediaQuery.of(context).size.height * 0.78,
                           ),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color:      Colors.black.withAlpha(0xCC),
+                                color:      Colors.black.withAlpha(0xDD),
+                                blurRadius: 80,
+                                offset:     const Offset(0, 24),
+                                spreadRadius: -16,
+                              ),
+                              BoxShadow(
+                                color:      accent.withAlpha(0x33),
                                 blurRadius: 60,
-                                offset:     const Offset(0, 20),
-                                spreadRadius: -10,
                               ),
                             ],
                           ),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(20),
                             child: Image.network(
                               hdUrl,
-                              fit: BoxFit.cover,
+                              fit: BoxFit.contain,
                               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                             ),
                           ),
@@ -366,90 +363,64 @@ class _IdleOverlayState extends State<_IdleOverlay>
                     ),
                   ),
 
-                // ── Dark gradient — heavier at top and bottom ───────────
-                DecoratedBox(
+                // ── Gradient scrim — only bottom third darkens ──────────
+                const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end:   Alignment.bottomCenter,
                       colors: [
-                        Colors.black.withAlpha(0xCC),
-                        Colors.black.withAlpha(0x33),
-                        Colors.black.withAlpha(0x33),
-                        Colors.black.withAlpha(0xEE),
+                        Colors.transparent,
+                        Colors.transparent,
+                        Color(0xAA000000),
+                        Color(0xEE000000),
                       ],
-                      stops: const [0.0, 0.25, 0.65, 1.0],
+                      stops: [0.0, 0.55, 0.78, 1.0],
                     ),
                   ),
                 ),
 
-                // ── Accent glow at the bottom center ───────────────────
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Container(
-                    height: 300,
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center:  Alignment.bottomCenter,
-                        radius:  1.2,
-                        colors: [
-                          accent.withAlpha(0x44),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // ── Clock — upper center ────────────────────────────────
+                // ── Clock — top-left corner (small) ────────────────────
+                // Art is the star. Clock is a glanceable corner widget.
                 Positioned(
-                  top:   80,
-                  left:  0,
-                  right: 0,
+                  top: 32, left: 44,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
                         children: [
                           Text(
                             _timeStr,
                             style: TextStyle(
-                              color:      Colors.white,
-                              fontSize:   120,
-                              fontWeight: FontWeight.w200,
-                              letterSpacing: -4,
-                              height:     1.0,
-                              shadows: [
-                                Shadow(
-                                  color:      Colors.black.withAlpha(0x99),
-                                  blurRadius: 24,
-                                ),
-                              ],
+                              color:      Colors.white.withAlpha(0xDD),
+                              fontSize:   44,
+                              fontWeight: FontWeight.w300,
+                              letterSpacing: -1,
+                              height: 1.0,
                             ),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 20, left: 8),
-                            child: Text(
-                              _ampm,
-                              style: TextStyle(
-                                color:      Colors.white.withAlpha(0x88),
-                                fontSize:   28,
-                                fontWeight: FontWeight.w300,
-                                letterSpacing: 2,
-                              ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _ampm,
+                            style: TextStyle(
+                              color:      Colors.white.withAlpha(0x77),
+                              fontSize:   16,
+                              fontWeight: FontWeight.w300,
+                              letterSpacing: 1,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       Text(
                         _dateStr,
                         style: TextStyle(
-                          color:       Colors.white.withAlpha(0x77),
-                          fontSize:    22,
+                          color:       Colors.white.withAlpha(0x55),
+                          fontSize:    13,
                           fontWeight:  FontWeight.w300,
-                          letterSpacing: 1.5,
+                          letterSpacing: 0.5,
                         ),
                       ),
                     ],
