@@ -12,6 +12,7 @@ import 'audio/audio_handler.dart';
 import 'config/jellyfin_config.dart';
 import 'config/vibe_config.dart';
 import 'navigation/router.dart';
+import 'tv/tv_app.dart';
 import 'providers/connection_notifier.dart';
 import 'theme/palette_service.dart';
 import 'services/download_service.dart';
@@ -137,10 +138,12 @@ Future<void> main() async {
     if (handler.playbackState.value.playing) handler.systemPause();
   });
 
+  const _isTV = bool.fromEnvironment('TV', defaultValue: false);
+
   runApp(
     ProviderScope(
       overrides: [audioHandlerProvider.overrideWithValue(handler)],
-      child: const VibeApp(),
+      child: _isTV ? const TvVibeApp() : const VibeApp(),
     ),
   );
 }
