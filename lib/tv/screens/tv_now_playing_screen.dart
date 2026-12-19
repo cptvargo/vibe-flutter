@@ -249,8 +249,10 @@ class _NowPlayingLayout extends StatelessWidget {
 
                   const SizedBox(height: 28),
 
-                  // Up Next queue preview
-                  _UpNextPreview(handler: handler, ambient: ambient),
+                  // Up Next queue — Expanded fills remaining column height
+                  Expanded(
+                    child: _UpNextPreview(handler: handler, ambient: ambient),
+                  ),
                 ],
               ),
             ),
@@ -587,7 +589,7 @@ class _TransportControls extends StatelessWidget {
   }
 }
 
-// ── Queue preview — Up Next ───────────────────────────────────────────────────
+// ── Up Next — scrollable, D-pad selectable ───────────────────────────────────
 class _UpNextPreview extends StatelessWidget {
   final VibeAudioHandler handler;
   final AmbientTheme     ambient;
@@ -602,14 +604,17 @@ class _UpNextPreview extends StatelessWidget {
         return StreamBuilder<MediaItem?>(
           stream: handler.mediaItem,
           builder: (context, mSnap) {
-            final allTracks = qSnap.data ?? handler.queue.value;
-            final currentId = mSnap.data?.id;
+            final allTracks  = qSnap.data ?? handler.queue.value;
+            final currentId  = mSnap.data?.id;
             final currentIdx = allTracks.indexWhere((t) => t.id == currentId);
+            // Show all remaining tracks after current
             final upNext = currentIdx >= 0 && currentIdx + 1 < allTracks.length
-                ? allTracks.sublist(currentIdx + 1, min(currentIdx + 3, allTracks.length))
+                ? allTracks.sublist(currentIdx + 1)
                 : <MediaItem>[];
 
             if (upNext.isEmpty) return const SizedBox.shrink();
+
+            final accent = ambient.waveformActive;
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -617,66 +622,141 @@ class _UpNextPreview extends StatelessWidget {
                 Text(
                   'UP NEXT',
                   style: TextStyle(
-                    color:       ambient.waveformActive.withAlpha(0xBB),
-                    fontSize:    11,
-                    fontWeight:  FontWeight.w600,
+                    color:         accent.withAlpha(0xBB),
+                    fontSize:      11,
+                    fontWeight:    FontWeight.w600,
                     letterSpacing: 3,
                   ),
                 ),
-                const SizedBox(height: 14),
-                ...upNext.map((t) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      if (t.artUri != null)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: CachedNetworkImage(
-                            imageUrl: t.artUri.toString(),
-                            width: 36, height: 36,
-                            fit: BoxFit.cover,
-                            errorWidget: (_, _, _) =>
-                                Container(width: 36, height: 36,
-                                    color: const Color(0xFF16162A)),
-                          ),
-                        )
-                      else
-                        Container(width: 36, height: 36,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF16162A),
-                              borderRadius: BorderRadius.circular(4),
-                            )),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(t.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                )),
-                            Text(t.artist ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white.withAlpha(0x60),
-                                  fontSize: 12,
-                                )),
-                          ],
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 10),
+                Expanded(
+                  child: ListView.builder(
+                    padding:     EdgeInsets.zero,
+                    itemCount:   upNext.length,
+                    itemBuilder: (ctx, i) {
+                      final t          = upNext[i];
+                      final queueIndex = currentIdx + 1 + i;
+                      return _UpNextRow(
+                        track:      t,
+                        accent:     accent,
+                        onTap: ()   => handler.skipToQueueItem(queueIndex),
+                      );
+                    },
                   ),
-                )),
+                ),
               ],
             );
           },
         );
       },
+    );
+  }
+}
+
+class _UpNextRow extends StatefulWidget {
+  final MediaItem    track;
+  final Color        accent;
+  final VoidCallback onTap;
+  const _UpNextRow({required this.track, required this.accent, required this.onTap});
+
+  @override
+  State<_UpNextRow> createState() => _UpNextRowState();
+}
+
+class _UpNextRowState extends State<_UpNextRow> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final artUrl = widget.track.extras?['artworkHttpsUrl'] as String?
+                ?? widget.track.artUri?.toString();
+
+    return Focus(
+      onFocusChange: (v) => setState(() => _focused = v),
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.select ||
+             event.logicalKey == LogicalKeyboardKey.enter)) {
+          widget.onTap();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          margin:   const EdgeInsets.only(bottom: 6),
+          padding:  const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color:        _focused
+                ? widget.accent.withAlpha(0x22)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _focused
+                  ? widget.accent.withAlpha(0x55)
+                  : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width:  36,
+                height: 36,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  color:        const Color(0xFF16162A),
+                ),
+                child: artUrl != null
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: CachedNetworkImage(
+                          imageUrl:    artUrl,
+                          fit:         BoxFit.cover,
+                          errorWidget: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                      )
+                    : const Icon(Icons.music_note_rounded,
+                        size: 16, color: Colors.white24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color:      _focused ? Colors.white : Colors.white.withAlpha(0xCC),
+                        fontSize:   13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(
+                      widget.track.artist ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color:    Colors.white.withAlpha(0x55),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_focused)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Icon(Icons.play_arrow_rounded,
+                      size: 18, color: widget.accent.withAlpha(0xBB)),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

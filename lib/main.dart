@@ -159,7 +159,7 @@ class VibeApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       routerConfig:               router,
       scrollBehavior:             const _VibeScrollBehavior(),
-      builder: (context, child) => SplashOverlay(child: child!),
+      builder: (context, child) => SplashScreen(child: child!),
       theme: ThemeData(
         brightness:              Brightness.dark,
         scaffoldBackgroundColor: Colors.black,

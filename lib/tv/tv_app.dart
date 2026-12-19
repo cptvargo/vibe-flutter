@@ -23,9 +23,7 @@ class TvVibeApp extends StatelessWidget {
           displayColor: Colors.white,
         ),
       ),
-      // No routes — TV experience is a single shell with internal tab switching.
-      home: const TvShell(),
-      builder: (context, child) => SplashOverlay(child: child!),
+      home: SplashScreen(child: const TvShell()),
     );
   }
 }

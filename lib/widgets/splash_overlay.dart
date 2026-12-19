@@ -1,46 +1,41 @@
 import 'package:flutter/material.dart';
 
-/// Cinematic splash that sits over the entire app on first launch.
-/// Fades out after ~2 seconds and removes itself — zero router changes needed.
-class SplashOverlay extends StatefulWidget {
+/// Full-screen splash shown on cold start. After ~2.4s it replaces itself
+/// with [child] so the Navigator stack stays clean.
+class SplashScreen extends StatefulWidget {
   final Widget child;
-  const SplashOverlay({super.key, required this.child});
+  const SplashScreen({super.key, required this.child});
 
   @override
-  State<SplashOverlay> createState() => _SplashOverlayState();
+  State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashOverlayState extends State<SplashOverlay>
+class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
   late final AnimationController _inCtrl;
   late final AnimationController _outCtrl;
   late final Animation<double>   _fadeIn;
   late final Animation<double>   _scaleIn;
-  late final Animation<double>   _glowIn;
   late final Animation<double>   _fadeOut;
   bool _done = false;
-
-  static const _inMs  = 800;
-  static const _holdMs = 1000;
-  static const _outMs = 550;
 
   @override
   void initState() {
     super.initState();
 
     _inCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: _inMs))
+        vsync: this, duration: const Duration(milliseconds: 700))
       ..forward();
     _fadeIn  = CurvedAnimation(parent: _inCtrl, curve: Curves.easeOut);
     _scaleIn = Tween<double>(begin: 1.10, end: 1.0)
         .animate(CurvedAnimation(parent: _inCtrl, curve: Curves.easeOut));
-    _glowIn  = CurvedAnimation(parent: _inCtrl, curve: Curves.easeOut);
 
     _outCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: _outMs));
+        vsync: this, duration: const Duration(milliseconds: 500));
     _fadeOut = CurvedAnimation(parent: _outCtrl, curve: Curves.easeIn);
 
-    Future.delayed(const Duration(milliseconds: _inMs + _holdMs), () {
+    // hold 1s after fade-in, then fade out
+    Future.delayed(const Duration(milliseconds: 1700), () {
       if (!mounted) return;
       _outCtrl.forward().then((_) {
         if (mounted) setState(() => _done = true);
@@ -59,39 +54,32 @@ class _SplashOverlayState extends State<SplashOverlay>
   Widget build(BuildContext context) {
     if (_done) return widget.child;
 
-    return Stack(
-      children: [
-        widget.child,
-        FadeTransition(
-          opacity: Tween<double>(begin: 1.0, end: 0.0).animate(_fadeOut),
-          child: const ColoredBox(
-            color: Color(0xFF050508),
-            child: SizedBox.expand(),
-          ),
-        ),
-        // Logo layer fades out slightly before the black scrim
-        FadeTransition(
-          opacity: Tween<double>(begin: 1.0, end: 0.0).animate(
-            CurvedAnimation(parent: _outCtrl, curve: const Interval(0.0, 0.7)),
-          ),
-          child: Center(
-            child: FadeTransition(
-              opacity: _fadeIn,
-              child: ScaleTransition(
-                scale: _scaleIn,
-                child: _SplashLogo(glowAnim: _glowIn),
+    return Scaffold(
+      backgroundColor: const Color(0xFF050508),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Fade the whole splash out as one unit
+          FadeTransition(
+            opacity: Tween<double>(begin: 1.0, end: 0.0).animate(_fadeOut),
+            child: Center(
+              child: FadeTransition(
+                opacity: _fadeIn,
+                child: ScaleTransition(
+                  scale: _scaleIn,
+                  child: _Logo(anim: _fadeIn),
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class _SplashLogo extends AnimatedWidget {
-  const _SplashLogo({required Animation<double> glowAnim})
-      : super(listenable: glowAnim);
+class _Logo extends AnimatedWidget {
+  const _Logo({required Animation<double> anim}) : super(listenable: anim);
 
   @override
   Widget build(BuildContext context) {
@@ -101,19 +89,18 @@ class _SplashLogo extends AnimatedWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Outer glow ring
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
-                color: purple.withAlpha((0x66 * t).round()),
+                color:      purple.withAlpha((0x66 * t).round()),
                 blurRadius: 60 * t,
                 spreadRadius: 2,
               ),
               BoxShadow(
-                color: purple.withAlpha((0x33 * t).round()),
+                color:      purple.withAlpha((0x33 * t).round()),
                 blurRadius: 120 * t,
                 spreadRadius: 4,
               ),
@@ -122,9 +109,9 @@ class _SplashLogo extends AnimatedWidget {
           child: Text(
             'ViBE',
             style: TextStyle(
-              color:      Colors.white,
-              fontSize:   88,
-              fontWeight: FontWeight.w900,
+              color:         Colors.white,
+              fontSize:      88,
+              fontWeight:    FontWeight.w900,
               letterSpacing: -4,
               shadows: [
                 Shadow(

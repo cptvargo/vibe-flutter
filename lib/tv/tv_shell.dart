@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,7 @@ import 'widgets/tv_ambient_bg.dart';
 import 'widgets/tv_left_rail.dart';
 import 'screens/tv_home_screen.dart';
 import 'screens/tv_library_screen.dart';
+import 'screens/tv_now_playing_screen.dart';
 import 'screens/tv_search_screen.dart';
 
 class TvShell extends ConsumerStatefulWidget {
@@ -23,15 +25,12 @@ class TvShell extends ConsumerStatefulWidget {
 }
 
 class _TvShellState extends ConsumerState<TvShell> {
-  TvTab  _tab      = TvTab.home;
-  bool   _dimmed   = false;
+  TvTab  _tab = TvTab.home;
   Timer? _idleTimer;
 
   StreamSubscription<MediaItem?>? _mediaSub;
   String? _currentTrackId;
 
-  // FocusNodes for each rail item so we can programmatically jump to the rail
-  // when the user presses D-pad Left from the content area.
   final _homeFocus    = FocusNode(debugLabel: 'rail-home');
   final _libraryFocus = FocusNode(debugLabel: 'rail-library');
   final _searchFocus  = FocusNode(debugLabel: 'rail-search');
@@ -40,12 +39,9 @@ class _TvShellState extends ConsumerState<TvShell> {
   void initState() {
     super.initState();
     _resetIdleTimer();
-    // Use HardwareKeyboard so we can detect keys without consuming them —
-    // the focus tree still gets every event normally.
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _listenToTrackChanges();
-      // Start focus on the home rail item so the user can navigate immediately.
       _homeFocus.requestFocus();
     });
   }
@@ -61,22 +57,55 @@ class _TvShellState extends ConsumerState<TvShell> {
     super.dispose();
   }
 
-  // ── Idle timer ─────────────────────────────────────────────────────────────
+  // ── Idle / screensaver ─────────────────────────────────────────────────────
 
   bool _onHardwareKey(KeyEvent event) {
     if (event is KeyDownEvent) _resetIdleTimer();
-    return false; // never consume — let the focus tree handle it
+    return false;
   }
 
   void _resetIdleTimer() {
     _idleTimer?.cancel();
-    if (_dimmed && mounted) setState(() => _dimmed = false);
-    _idleTimer = Timer(const Duration(seconds: 90), () {
-      if (mounted) setState(() => _dimmed = true);
-    });
+    _idleTimer = Timer(const Duration(seconds: 90), _pushScreensaver);
   }
 
-  // ── Palette / ambient color extraction (mirrors main_shell.dart) ───────────
+  void _pushScreensaver() {
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      PageRouteBuilder(
+        opaque:                  false,
+        barrierColor:            Colors.transparent,
+        pageBuilder:             (_, anim, __) => FadeTransition(
+          opacity: anim,
+          child: TvScreensaverScreen(
+            handler: ref.read(audioHandlerProvider),
+            ambient: ref.read(ambientThemeProvider),
+          ),
+        ),
+        transitionDuration:        const Duration(milliseconds: 500),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
+        transitionsBuilder:        (_, anim, __, child) => child,
+      ),
+    );
+  }
+
+  // ── Open full player ───────────────────────────────────────────────────────
+
+  void _openPlayer() {
+    Navigator.push(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (_, anim, __) => FadeTransition(
+          opacity: anim,
+          child: const TvNowPlayingScreen(),
+        ),
+        transitionDuration: const Duration(milliseconds: 250),
+      ),
+    );
+  }
+
+  // ── Palette / ambient ──────────────────────────────────────────────────────
 
   void _listenToTrackChanges() {
     final handler = ref.read(audioHandlerProvider);
@@ -100,8 +129,6 @@ class _TvShellState extends ConsumerState<TvShell> {
     });
   }
 
-  // ── Jump focus to the rail when D-pad Left is pressed in content ───────────
-
   FocusNode get _activeFocusForTab => switch (_tab) {
     TvTab.home    => _homeFocus,
     TvTab.library => _libraryFocus,
@@ -112,124 +139,334 @@ class _TvShellState extends ConsumerState<TvShell> {
   Widget build(BuildContext context) {
     final ambient = ref.watch(ambientThemeProvider);
     final handler = ref.read(audioHandlerProvider);
-    final artUrl  = handler.mediaItem.value?.extras?['artworkHttpsUrl'] as String?
-                 ?? handler.mediaItem.value?.artUri?.toString();
 
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
         child: MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // ── Ambient background ─────────────────────────────────────
-            TvAmbientBackground(ambient: ambient, artUrl: artUrl),
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // ── Ambient background ────────────────────────────────────
+              StreamBuilder<MediaItem?>(
+                stream: handler.mediaItem,
+                builder: (_, snap) {
+                  final artUrl = snap.data?.extras?['artworkHttpsUrl'] as String?
+                              ?? snap.data?.artUri?.toString();
+                  return TvAmbientBackground(ambient: ambient, artUrl: artUrl);
+                },
+              ),
 
-            // ── Main layout: left rail + content ───────────────────────
-            Row(
-              children: [
-                // ── Left rail (always receives D-pad Left from content) ─
-                TvLeftRail(
-                  selected:        _tab,
-                  accentColor:     ambient.waveformActive,
-                  onSelect:        (tab) {
-                    setState(() => _tab = tab);
-                    // After switching tabs, return focus to content —
-                    // the new screen will auto-focus its first element.
-                  },
-                  homeFocusNode:    _homeFocus,
-                  libraryFocusNode: _libraryFocus,
-                  searchFocusNode:  _searchFocus,
-                  onRailRight: () {
-                    // D-pad Right on rail → move focus into the content area.
-                    // The content's FocusTraversalGroup picks the nearest node.
-                    FocusScope.of(context).focusInDirection(TraversalDirection.right);
-                  },
-                ),
+              // ── Main layout: rail + content + mini player ─────────────
+              Column(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        TvLeftRail(
+                          selected:         _tab,
+                          accentColor:      ambient.waveformActive,
+                          onSelect:         (tab) => setState(() => _tab = tab),
+                          homeFocusNode:    _homeFocus,
+                          libraryFocusNode: _libraryFocus,
+                          searchFocusNode:  _searchFocus,
+                          onRailRight: () => FocusScope.of(context)
+                              .focusInDirection(TraversalDirection.right),
+                        ),
 
-                Container(width: 1, color: Colors.white.withAlpha(0x0D)),
+                        Container(width: 1, color: Colors.white.withAlpha(0x0D)),
 
-                // ── Content area ───────────────────────────────────────
-                Expanded(
-                  child: Focus(
-                    canRequestFocus: false,
-                    // Intercept D-pad Left at the content boundary to jump
-                    // back to the rail.
-                    onKeyEvent: (node, event) {
-                      if (event is KeyDownEvent &&
-                          event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-                        // Only jump to rail when already at the leftmost focusable
-                        // element (i.e. normal traversal found nothing to the left).
-                        final moved = node.focusInDirection(TraversalDirection.left);
-                        if (!moved) {
-                          _activeFocusForTab.requestFocus();
-                          return KeyEventResult.handled;
-                        }
-                      }
-                      return KeyEventResult.ignored;
-                    },
-                    child: AnimatedSwitcher(
-                      duration:       const Duration(milliseconds: 280),
-                      switchInCurve:  Curves.easeOut,
-                      switchOutCurve: Curves.easeIn,
-                      transitionBuilder: (child, anim) => FadeTransition(
-                        opacity: anim, child: child,
-                      ),
-                      child: KeyedSubtree(
-                        key: ValueKey(_tab),
-                        child: switch (_tab) {
-                          TvTab.home    => const TvHomeScreen(),
-                          TvTab.library => const TvLibraryScreen(),
-                          TvTab.search  => const TvSearchScreen(),
-                        },
-                      ),
+                        Expanded(
+                          child: Focus(
+                            canRequestFocus: false,
+                            onKeyEvent: (node, event) {
+                              if (event is KeyDownEvent &&
+                                  event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                                final moved = node.focusInDirection(
+                                    TraversalDirection.left);
+                                if (!moved) {
+                                  _activeFocusForTab.requestFocus();
+                                  return KeyEventResult.handled;
+                                }
+                              }
+                              return KeyEventResult.ignored;
+                            },
+                            child: AnimatedSwitcher(
+                              duration:       const Duration(milliseconds: 280),
+                              switchInCurve:  Curves.easeOut,
+                              switchOutCurve: Curves.easeIn,
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(opacity: anim, child: child),
+                              child: KeyedSubtree(
+                                key: ValueKey(_tab),
+                                child: switch (_tab) {
+                                  TvTab.home    => const TvHomeScreen(),
+                                  TvTab.library => const TvLibraryScreen(),
+                                  TvTab.search  => const TvSearchScreen(),
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
-            ),
 
-            // ── Cinematic screensaver ──────────────────────────────────
-            if (_dimmed)
-              _IdleOverlay(
-                artUrl:  artUrl,
-                handler: handler,
-                ambient: ambient,
-                onWake:  _resetIdleTimer,
+                  // ── Mini player bar ───────────────────────────────────
+                  _MiniPlayerBar(
+                    handler:       handler,
+                    ambient:       ambient,
+                    onOpenPlayer:  _openPlayer,
+                  ),
+                ],
               ),
-          ],
+            ],
+          ),
         ),
       ),
-      ), // SafeArea
     );
   }
 }
 
-// ── Cinematic screensaver overlay ────────────────────────────────────────────
-class _IdleOverlay extends StatefulWidget {
-  final String?          artUrl;
+// ── Mini player bar ──────────────────────────────────────────────────────────
+
+class _MiniPlayerBar extends StatefulWidget {
   final VibeAudioHandler handler;
   final AmbientTheme     ambient;
-  final VoidCallback     onWake;
+  final VoidCallback     onOpenPlayer;
 
-  const _IdleOverlay({
-    required this.artUrl,
+  const _MiniPlayerBar({
     required this.handler,
     required this.ambient,
-    required this.onWake,
+    required this.onOpenPlayer,
   });
 
   @override
-  State<_IdleOverlay> createState() => _IdleOverlayState();
+  State<_MiniPlayerBar> createState() => _MiniPlayerBarState();
 }
 
-class _IdleOverlayState extends State<_IdleOverlay>
+class _MiniPlayerBarState extends State<_MiniPlayerBar> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<MediaItem?>(
+      stream: widget.handler.mediaItem,
+      builder: (_, snap) {
+        final item = snap.data;
+        if (item == null) return const SizedBox.shrink();
+
+        final artUrl = item.extras?['artworkHttpsUrl'] as String?
+                    ?? item.artUri?.toString();
+        final accent = widget.ambient.waveformActive;
+
+        return Container(
+          height: 68,
+          decoration: BoxDecoration(
+            color:  const Color(0xCC000000),
+            border: Border(
+              top: BorderSide(color: Colors.white.withAlpha(0x14)),
+            ),
+          ),
+          child: Focus(
+            onFocusChange: (v) => setState(() => _focused = v),
+            onKeyEvent: (_, event) {
+              if (event is KeyDownEvent &&
+                  (event.logicalKey == LogicalKeyboardKey.select ||
+                   event.logicalKey == LogicalKeyboardKey.enter)) {
+                widget.onOpenPlayer();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: GestureDetector(
+              onTap: widget.onOpenPlayer,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                color: _focused
+                    ? accent.withAlpha(0x18)
+                    : Colors.transparent,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Row(
+                  children: [
+                    // Album art
+                    Container(
+                      width:  44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        color:        const Color(0xFF16162A),
+                        boxShadow: [
+                          BoxShadow(
+                            color:      Colors.black.withAlpha(0xAA),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      child: artUrl != null
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: CachedNetworkImage(
+                                imageUrl: artUrl,
+                                fit:      BoxFit.cover,
+                                errorWidget: (_, __, ___) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            )
+                          : const Icon(Icons.music_note_rounded,
+                              color: Colors.white24, size: 20),
+                    ),
+
+                    const SizedBox(width: 16),
+
+                    // Track info
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color:      _focused
+                                  ? Colors.white
+                                  : Colors.white.withAlpha(0xEE),
+                              fontSize:   14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.artist ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color:    Colors.white.withAlpha(0x66),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(width: 16),
+
+                    // Play / pause
+                    _MiniPlayPause(
+                      handler: widget.handler,
+                      accent:  accent,
+                    ),
+
+                    const SizedBox(width: 20),
+
+                    // Open player hint
+                    Icon(
+                      Icons.keyboard_arrow_up_rounded,
+                      color: _focused
+                          ? accent.withAlpha(0xBB)
+                          : Colors.white.withAlpha(0x33),
+                      size: 20,
+                    ),
+
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ── Mini play/pause button ────────────────────────────────────────────────────
+
+class _MiniPlayPause extends StatefulWidget {
+  final VibeAudioHandler handler;
+  final Color            accent;
+
+  const _MiniPlayPause({required this.handler, required this.accent});
+
+  @override
+  State<_MiniPlayPause> createState() => _MiniPlayPauseState();
+}
+
+class _MiniPlayPauseState extends State<_MiniPlayPause> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<PlaybackState>(
+      stream: widget.handler.playbackState,
+      builder: (_, snap) {
+        final playing = snap.data?.playing ?? false;
+
+        return Focus(
+          onFocusChange: (v) => setState(() => _focused = v),
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent &&
+                (event.logicalKey == LogicalKeyboardKey.select ||
+                 event.logicalKey == LogicalKeyboardKey.enter)) {
+              playing ? widget.handler.pause() : widget.handler.play();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: GestureDetector(
+            onTap: playing ? widget.handler.pause : widget.handler.play,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width:  44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _focused
+                    ? widget.accent.withAlpha(0x33)
+                    : Colors.transparent,
+              ),
+              child: Icon(
+                playing
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+                size:  26,
+                color: _focused
+                    ? widget.accent
+                    : Colors.white.withAlpha(0xBB),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ── Cinematic screensaver — pushed as Navigator route ────────────────────────
+// Appears on top of ANY screen (now playing, album detail, etc.)
+
+class TvScreensaverScreen extends StatefulWidget {
+  final VibeAudioHandler handler;
+  final AmbientTheme     ambient;
+
+  const TvScreensaverScreen({
+    super.key,
+    required this.handler,
+    required this.ambient,
+  });
+
+  @override
+  State<TvScreensaverScreen> createState() => _TvScreensaverScreenState();
+}
+
+class _TvScreensaverScreenState extends State<TvScreensaverScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _kenBurns;
   late final Animation<double>   _scale;
-  late final Animation<Offset>   _pan;
-  Timer?  _clockTimer;
+  Timer?   _clockTimer;
   DateTime _now = DateTime.now();
 
   @override
@@ -239,17 +476,9 @@ class _IdleOverlayState extends State<_IdleOverlay>
       vsync:    this,
       duration: const Duration(seconds: 30),
     )..repeat(reverse: true);
-
-    // Very subtle zoom — 1.0 to 1.04 so the album art stays fully visible
     _scale = Tween<double>(begin: 1.0, end: 1.04).animate(
       CurvedAnimation(parent: _kenBurns, curve: Curves.easeInOut),
     );
-    // Pan not needed since we're using BoxFit.cover on a contained art frame
-    _pan = Tween<Offset>(
-      begin: Offset.zero,
-      end:   Offset.zero,
-    ).animate(_kenBurns);
-
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
@@ -283,22 +512,23 @@ class _IdleOverlayState extends State<_IdleOverlay>
     final accent = widget.ambient.waveformActive;
 
     return GestureDetector(
-      onTap: widget.onWake,
+      onTap: () => Navigator.maybePop(context),
       child: Focus(
         autofocus: true,
-        onKeyEvent: (_, __) {
-          widget.onWake();
-          return KeyEventResult.handled;
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent) {
+            Navigator.maybePop(context);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
         },
         child: StreamBuilder<MediaItem?>(
           stream: widget.handler.mediaItem,
           builder: (context, snap) {
             final item   = snap.data;
             final artUrl = item?.extras?['artworkHttpsUrl'] as String?
-                        ?? item?.artUri?.toString()
-                        ?? widget.artUrl;
+                        ?? item?.artUri?.toString();
 
-            // Bump the URL to 1080px so the artwork isn't pixelated on TV
             final hdUrl = artUrl != null
                 ? artUrl
                     .replaceAll(RegExp(r'fillHeight=\d+'), 'fillHeight=1080')
@@ -308,23 +538,19 @@ class _IdleOverlayState extends State<_IdleOverlay>
             return Stack(
               fit: StackFit.expand,
               children: [
-                // ── Layer 1: blurred full-bleed background ──────────────
-                // This fills the screen with the album's color/vibe but
-                // stays blurry so it doesn't compete with the crisp art.
+                // Blurred background
                 if (hdUrl != null)
                   ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 50, sigmaY: 50, tileMode: TileMode.mirror),
+                    imageFilter: ImageFilter.blur(
+                        sigmaX: 50, sigmaY: 50, tileMode: TileMode.mirror),
                     child: Image.network(hdUrl, fit: BoxFit.cover),
                   )
                 else
                   const ColoredBox(color: Color(0xFF0A0A0A)),
 
-                // Extra darkening so the crisp art pops
                 const ColoredBox(color: Color(0x88000000)),
 
-                // ── Layer 2: crisp album art — primary hero ────────────
-                // Art takes center stage at 78% of screen height.
-                // The subtle Ken Burns zoom plays on this layer.
+                // Crisp album art — Ken Burns
                 if (hdUrl != null)
                   Center(
                     child: AnimatedBuilder(
@@ -340,9 +566,9 @@ class _IdleOverlayState extends State<_IdleOverlay>
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color:      Colors.black.withAlpha(0xDD),
-                                blurRadius: 80,
-                                offset:     const Offset(0, 24),
+                                color:        Colors.black.withAlpha(0xDD),
+                                blurRadius:   80,
+                                offset:       const Offset(0, 24),
                                 spreadRadius: -16,
                               ),
                               BoxShadow(
@@ -356,7 +582,8 @@ class _IdleOverlayState extends State<_IdleOverlay>
                             child: Image.network(
                               hdUrl,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                              errorBuilder: (_, __, ___) =>
+                                  const SizedBox.shrink(),
                             ),
                           ),
                         ),
@@ -364,12 +591,12 @@ class _IdleOverlayState extends State<_IdleOverlay>
                     ),
                   ),
 
-                // ── Gradient scrim — only bottom third darkens ──────────
+                // Gradient scrim at bottom
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end:   Alignment.bottomCenter,
+                      begin:  Alignment.topCenter,
+                      end:    Alignment.bottomCenter,
                       colors: [
                         Colors.transparent,
                         Colors.transparent,
@@ -381,8 +608,7 @@ class _IdleOverlayState extends State<_IdleOverlay>
                   ),
                 ),
 
-                // ── Clock — top-left corner (small) ────────────────────
-                // Art is the star. Clock is a glanceable corner widget.
+                // Clock — top-left corner
                 Positioned(
                   top: 32, left: 44,
                   child: Column(
@@ -395,20 +621,20 @@ class _IdleOverlayState extends State<_IdleOverlay>
                           Text(
                             _timeStr,
                             style: TextStyle(
-                              color:      Colors.white.withAlpha(0xDD),
-                              fontSize:   44,
-                              fontWeight: FontWeight.w300,
+                              color:         Colors.white.withAlpha(0xDD),
+                              fontSize:      44,
+                              fontWeight:    FontWeight.w300,
                               letterSpacing: -1,
-                              height: 1.0,
+                              height:        1.0,
                             ),
                           ),
                           const SizedBox(width: 6),
                           Text(
                             _ampm,
                             style: TextStyle(
-                              color:      Colors.white.withAlpha(0x77),
-                              fontSize:   16,
-                              fontWeight: FontWeight.w300,
+                              color:         Colors.white.withAlpha(0x77),
+                              fontSize:      16,
+                              fontWeight:    FontWeight.w300,
                               letterSpacing: 1,
                             ),
                           ),
@@ -418,9 +644,9 @@ class _IdleOverlayState extends State<_IdleOverlay>
                       Text(
                         _dateStr,
                         style: TextStyle(
-                          color:       Colors.white.withAlpha(0x55),
-                          fontSize:    13,
-                          fontWeight:  FontWeight.w300,
+                          color:         Colors.white.withAlpha(0x55),
+                          fontSize:      13,
+                          fontWeight:    FontWeight.w300,
                           letterSpacing: 0.5,
                         ),
                       ),
@@ -428,7 +654,7 @@ class _IdleOverlayState extends State<_IdleOverlay>
                   ),
                 ),
 
-                // ── Now playing info — bottom left ──────────────────────
+                // Now playing info — bottom
                 if (item != null)
                   Positioned(
                     left:   56,
@@ -437,7 +663,6 @@ class _IdleOverlayState extends State<_IdleOverlay>
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        // Small album art
                         if (artUrl != null)
                           Container(
                             width:  72,
@@ -458,7 +683,6 @@ class _IdleOverlayState extends State<_IdleOverlay>
                               child: Image.network(artUrl, fit: BoxFit.cover),
                             ),
                           ),
-                        // Track info
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,9 +693,9 @@ class _IdleOverlayState extends State<_IdleOverlay>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color:      Colors.white,
-                                  fontSize:   22,
-                                  fontWeight: FontWeight.w600,
+                                  color:         Colors.white,
+                                  fontSize:      22,
+                                  fontWeight:    FontWeight.w600,
                                   letterSpacing: -0.3,
                                 ),
                               ),
@@ -481,24 +705,22 @@ class _IdleOverlayState extends State<_IdleOverlay>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color:    Colors.white.withAlpha(0x88),
-                                  fontSize: 16,
+                                  color:      Colors.white.withAlpha(0x88),
+                                  fontSize:   16,
                                   fontWeight: FontWeight.w300,
                                 ),
                               ),
                             ],
                           ),
                         ),
-
-                        // ViBE logo on the far right
                         Padding(
                           padding: const EdgeInsets.only(left: 24),
                           child: Text(
                             'ViBE',
                             style: TextStyle(
-                              color:      accent.withAlpha(0xCC),
-                              fontSize:   28,
-                              fontWeight: FontWeight.w900,
+                              color:         accent.withAlpha(0xCC),
+                              fontSize:      28,
+                              fontWeight:    FontWeight.w900,
                               letterSpacing: -1,
                             ),
                           ),
@@ -507,22 +729,21 @@ class _IdleOverlayState extends State<_IdleOverlay>
                     ),
                   )
                 else
-                  // No track — just show the ViBE logo bottom right
                   Positioned(
                     right:  56,
                     bottom: 56,
                     child: Text(
                       'ViBE',
                       style: TextStyle(
-                        color:      accent.withAlpha(0xCC),
-                        fontSize:   36,
-                        fontWeight: FontWeight.w900,
+                        color:         accent.withAlpha(0xCC),
+                        fontSize:      36,
+                        fontWeight:    FontWeight.w900,
                         letterSpacing: -1,
                       ),
                     ),
                   ),
 
-                // ── Wake hint — very subtle ─────────────────────────────
+                // Wake hint
                 Positioned(
                   bottom: 24,
                   left: 0, right: 0,
@@ -530,10 +751,10 @@ class _IdleOverlayState extends State<_IdleOverlay>
                     'PRESS ANY BUTTON TO WAKE',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color:       Colors.white.withAlpha(0x28),
-                      fontSize:    11,
+                      color:         Colors.white.withAlpha(0x28),
+                      fontSize:      11,
                       letterSpacing: 3,
-                      fontWeight:  FontWeight.w400,
+                      fontWeight:    FontWeight.w400,
                     ),
                   ),
                 ),

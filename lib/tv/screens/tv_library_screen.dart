@@ -658,17 +658,30 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
   List<Map<String, dynamic>> _tracks  = [];
   bool                       _loading = true;
 
+  final _playAllFocus = FocusNode(debugLabel: 'albumPlayAll');
+
   @override
   void initState() {
     super.initState();
     _loadTracks();
   }
 
+  @override
+  void dispose() {
+    _playAllFocus.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadTracks() async {
     try {
       final result = await JellyfinApi.getAlbumTracks(widget.albumId);
       final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-      if (mounted) setState(() { _tracks = items; _loading = false; });
+      if (mounted) {
+        setState(() { _tracks = items; _loading = false; });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _playAllFocus.requestFocus();
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -781,9 +794,10 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
                             ),
                             const SizedBox(height: 20),
                             _DetailPlayButton(
-                              accent: ambient.waveformActive,
-                              color:  ambient.playButtonColor,
-                              onTap:  _playAll,
+                              accent:    ambient.waveformActive,
+                              color:     ambient.playButtonColor,
+                              onTap:     _playAll,
+                              focusNode: _playAllFocus,
                             ),
                           ],
                         ),
@@ -802,11 +816,10 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
                               itemBuilder: (context, index) {
                                 final t = _tracks[index];
                                 return _TrackRow(
-                                  index:     index,
-                                  track:     t,
-                                  accent:    ambient.waveformActive,
-                                  autoFocus: index == 0,
-                                  onTap:     () => _playFrom(index),
+                                  index:  index,
+                                  track:  t,
+                                  accent: ambient.waveformActive,
+                                  onTap:  () => _playFrom(index),
                                 );
                               },
                             ),
@@ -876,8 +889,13 @@ class _DetailPlayButton extends StatefulWidget {
   final Color        accent;
   final Color        color;
   final VoidCallback onTap;
-  const _DetailPlayButton(
-      {required this.accent, required this.color, required this.onTap});
+  final FocusNode?   focusNode;
+  const _DetailPlayButton({
+    required this.accent,
+    required this.color,
+    required this.onTap,
+    this.focusNode,
+  });
   @override State<_DetailPlayButton> createState() => _DetailPlayButtonState();
 }
 
@@ -886,6 +904,7 @@ class _DetailPlayButtonState extends State<_DetailPlayButton> {
   @override
   Widget build(BuildContext context) {
     return Focus(
+      focusNode:     widget.focusNode,
       onFocusChange: (v) => setState(() => _focused = v),
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent &&
