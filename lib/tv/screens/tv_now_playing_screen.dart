@@ -26,7 +26,7 @@ class _TvNowPlayingScreenState extends ConsumerState<TvNowPlayingScreen>
     super.initState();
     _enterCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 250),
     )..forward();
     _enterAnim = CurvedAnimation(parent: _enterCtrl, curve: Curves.easeOut);
   }
@@ -79,15 +79,7 @@ class _TvNowPlayingScreenState extends ConsumerState<TvNowPlayingScreen>
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    // Full-bleed ambient background — richer than home screen
-                    StreamBuilder<PlaybackState>(
-                      stream: handler.playbackState,
-                      builder: (_, pSnap) => TvAmbientBackground(
-                        ambient:   ambient,
-                        artUrl:    artUrl,
-                        isPlaying: pSnap.data?.playing ?? false,
-                      ),
-                    ),
+                    TvAmbientBackground(ambient: ambient, artUrl: artUrl),
 
                     // Extra darkening so art and text pop
                     const ColoredBox(color: Color(0x33000000)),
@@ -292,78 +284,96 @@ class _ArtworkStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
-      clipBehavior: Clip.none,
-      children: [
-        // Outer glow halo
-        Container(
-          width:  size * 1.25,
-          height: size * 1.25,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                ambient.artworkGlow.withAlpha((0x66 * ambient.glowScale).round()),
-                ambient.artworkGlow.withAlpha(0),
-              ],
-              stops: const [0.3, 1.0],
+    // Glow halos are Positioned so they paint outside the box without
+    // contributing to the Stack's layout size. Previously they were non-
+    // Positioned (size×1.25 and size×1.08), which expanded the Stack to
+    // size×1.25 and caused "bottom overflowed" in the parent Column.
+    final outerPad = size * 0.125; // half of (1.25 - 1.0) * size
+    final innerPad = size * 0.04;  // half of (1.08 - 1.0) * size
+    final glowAlpha = ambient.glowScale.clamp(0.0, 1.0);
+
+    return SizedBox(
+      width:  size,
+      height: size,
+      child: Stack(
+        alignment:    Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          // Outer glow — Positioned so it paints outside without affecting layout
+          Positioned(
+            left:   -outerPad,
+            right:  -outerPad,
+            top:    -outerPad,
+            bottom: -outerPad,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    ambient.artworkGlow.withAlpha((0x66 * glowAlpha).round()),
+                    ambient.artworkGlow.withAlpha(0),
+                  ],
+                  stops: const [0.3, 1.0],
+                ),
+              ),
             ),
           ),
-        ),
-        // Inner glow
-        Container(
-          width:  size * 1.08,
-          height: size * 1.08,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                ambient.artworkGlow.withAlpha((0x99 * ambient.glowScale).round()),
-                ambient.artworkGlow.withAlpha(0),
-              ],
-              stops: const [0.25, 1.0],
+          // Inner glow — same treatment
+          Positioned(
+            left:   -innerPad,
+            right:  -innerPad,
+            top:    -innerPad,
+            bottom: -innerPad,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    ambient.artworkGlow.withAlpha((0x99 * glowAlpha).round()),
+                    ambient.artworkGlow.withAlpha(0),
+                  ],
+                  stops: const [0.25, 1.0],
+                ),
+              ),
             ),
           ),
-        ),
-        // Art itself
-        Container(
-          width:  size,
-          height: size,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color:      Colors.black.withAlpha(0xAA),
-                blurRadius: 60,
-                offset:     const Offset(0, 20),
-                spreadRadius: -10,
-              ),
-              BoxShadow(
-                color:      ambient.artworkGlow.withAlpha(
-                    (0x44 * ambient.glowScale).round()),
-                blurRadius: 40,
-                spreadRadius: 0,
-              ),
-            ],
+          // Art — the only non-Positioned child, so it sets the Stack layout
+          Container(
+            width:  size,
+            height: size,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color:        Colors.black.withAlpha(0xAA),
+                  blurRadius:   40,
+                  offset:       const Offset(0, 12),
+                  spreadRadius: -8,
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: artUrl != null
+                  ? CachedNetworkImage(
+                      imageUrl:    artUrl!,
+                      fit:         BoxFit.cover,
+                      placeholder: (_, _) =>
+                          const ColoredBox(color: Color(0xFF16162A)),
+                      errorWidget: (_, _, _) =>
+                          const ColoredBox(color: Color(0xFF16162A)),
+                    )
+                  : const ColoredBox(
+                      color: Color(0xFF16162A),
+                      child: Center(
+                        child: Icon(Icons.album_rounded,
+                            color: Colors.white24, size: 60),
+                      ),
+                    ),
+            ),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: artUrl != null
-                ? CachedNetworkImage(
-                    imageUrl:    artUrl!,
-                    fit:         BoxFit.cover,
-                    placeholder: (_, _) => Container(color: const Color(0xFF16162A)),
-                    errorWidget: (_, _, _) => Container(color: const Color(0xFF16162A)),
-                  )
-                : Container(
-                    color: const Color(0xFF16162A),
-                    child: const Icon(Icons.album_rounded,
-                        color: Colors.white24, size: 60),
-                  ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

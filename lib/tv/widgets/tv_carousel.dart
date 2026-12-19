@@ -66,8 +66,9 @@ class _TvCarouselState extends State<TvCarousel> {
             ),
           ),
         ),
-        SizedBox(
-          height: cardSz + 52,
+        ClipRect(
+         child: SizedBox(
+          height: cardSz + 60,
           child: ListView.separated(
             controller:      _scrollCtrl,
             scrollDirection: Axis.horizontal,
@@ -87,7 +88,7 @@ class _TvCarouselState extends State<TvCarousel> {
               );
             },
           ),
-        ),
+         )),
       ],
     );
   }
