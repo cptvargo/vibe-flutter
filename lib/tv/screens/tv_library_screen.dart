@@ -136,9 +136,10 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
                     ? const Center(child: CircularProgressIndicator(
                         color: Color(0xFF7C3AED), strokeWidth: 2))
                     : _ArtistGrid(
-                        artists: _artists,
-                        accent:  accent,
-                        onTap:   _onArtistTap,
+                        artists:        _artists,
+                        accent:         accent,
+                        autoFocusFirst: true,
+                        onTap:          _onArtistTap,
                       )),
           ),
         ],
@@ -151,12 +152,14 @@ class _TvLibraryScreenState extends ConsumerState<TvLibraryScreen> {
 class _AlbumGrid extends StatelessWidget {
   final List<Map<String, dynamic>> albums;
   final Color   accent;
+  final bool    autoFocusFirst;
   final void Function(Map<String, dynamic>) onTap;
 
   const _AlbumGrid({
     required this.albums,
     required this.accent,
     required this.onTap,
+    this.autoFocusFirst = false,
   });
 
   static int _cols(BuildContext ctx) {
@@ -199,12 +202,13 @@ class _AlbumGrid extends StatelessWidget {
             final artUrl = JellyfinApi.imageUrl(id, size: 300);
 
             return _GridCard(
-              artUrl:   artUrl,
-              name:     name,
-              artist:   artist,
-              cardSize: cardSz,
-              accent:   accent,
-              onTap:    () => onTap(album),
+              artUrl:        artUrl,
+              name:          name,
+              artist:        artist,
+              cardSize:      cardSz,
+              accent:        accent,
+              autoFocus:     autoFocusFirst && index == 0,
+              onTap:         () => onTap(album),
             );
           },
         );
@@ -217,12 +221,14 @@ class _AlbumGrid extends StatelessWidget {
 class _ArtistGrid extends StatelessWidget {
   final List<Map<String, dynamic>> artists;
   final Color   accent;
+  final bool    autoFocusFirst;
   final void Function(Map<String, dynamic>) onTap;
 
   const _ArtistGrid({
     required this.artists,
     required this.accent,
     required this.onTap,
+    this.autoFocusFirst = false,
   });
 
   static int _cols(BuildContext ctx) {
@@ -264,12 +270,13 @@ class _ArtistGrid extends StatelessWidget {
             final imgUrl = id.isNotEmpty ? JellyfinApi.imageUrl(id, size: 300) : null;
 
             return _ArtistCard(
-              id:       id,
-              imgUrl:   imgUrl,
-              name:     name,
-              cardSize: cardSz,
-              accent:   accent,
-              onTap:    () => onTap(artist),
+              id:        id,
+              imgUrl:    imgUrl,
+              name:      name,
+              cardSize:  cardSz,
+              accent:    accent,
+              autoFocus: autoFocusFirst && index == 0,
+              onTap:     () => onTap(artist),
             );
           },
         );
@@ -284,6 +291,7 @@ class _ArtistCard extends StatefulWidget {
   final String  name;
   final double  cardSize;
   final Color   accent;
+  final bool    autoFocus;
   final VoidCallback onTap;
 
   const _ArtistCard({
@@ -293,6 +301,7 @@ class _ArtistCard extends StatefulWidget {
     required this.cardSize,
     required this.accent,
     required this.onTap,
+    this.autoFocus = false,
   });
 
   @override State<_ArtistCard> createState() => _ArtistCardState();
@@ -323,6 +332,7 @@ class _ArtistCardState extends State<_ArtistCard> {
     final sz = widget.cardSize;
     return RepaintBoundary(
       child: Focus(
+        autofocus:     widget.autoFocus,
         onFocusChange: _onFocusChange,
         onKeyEvent: (_, event) {
           if (event is KeyDownEvent &&
@@ -410,6 +420,7 @@ class _GridCard extends StatefulWidget {
   final String    artist;
   final double    cardSize;
   final Color     accent;
+  final bool      autoFocus;
   final VoidCallback onTap;
 
   const _GridCard({
@@ -419,6 +430,7 @@ class _GridCard extends StatefulWidget {
     required this.cardSize,
     required this.accent,
     required this.onTap,
+    this.autoFocus = false,
   });
 
   @override
@@ -451,6 +463,7 @@ class _GridCardState extends State<_GridCard> {
 
     return RepaintBoundary(
       child: Focus(
+        autofocus:     widget.autoFocus,
         onFocusChange: _onFocusChange,
         onKeyEvent: (node, event) {
           if (event is KeyDownEvent &&
@@ -1135,9 +1148,10 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
                             ? const Center(child: CircularProgressIndicator(
                                 color: Color(0xFF7C3AED), strokeWidth: 2))
                             : _AlbumGrid(
-                                albums: _albums,
-                                accent: ambient.waveformActive,
-                                onTap:  _openAlbum,
+                                albums:          _albums,
+                                accent:          ambient.waveformActive,
+                                autoFocusFirst:  true,
+                                onTap:           _openAlbum,
                               ),
                       ),
                     ],
