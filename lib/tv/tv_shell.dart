@@ -153,6 +153,7 @@ class _TvShellState extends ConsumerState<TvShell> {
                 // ── Content area ───────────────────────────────────────
                 Expanded(
                   child: Focus(
+                    canRequestFocus: false,
                     // Intercept D-pad Left at the content boundary to jump
                     // back to the rail.
                     onKeyEvent: (node, event) {

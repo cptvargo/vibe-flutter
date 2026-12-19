@@ -49,22 +49,13 @@ class _TvNowPlayingScreenState extends ConsumerState<TvNowPlayingScreen>
         body: MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
           child: Focus(
-            autofocus: true,
+            canRequestFocus: false,
             onKeyEvent: (node, event) {
               if (event is! KeyDownEvent) return KeyEventResult.ignored;
               final key = event.logicalKey;
               if (key == LogicalKeyboardKey.goBack ||
                   key == LogicalKeyboardKey.escape) {
                 Navigator.maybePop(context);
-                return KeyEventResult.handled;
-              }
-              // D-pad left/right on the top-level = skip tracks
-              if (key == LogicalKeyboardKey.arrowLeft) {
-                handler.skipToPrevious();
-                return KeyEventResult.handled;
-              }
-              if (key == LogicalKeyboardKey.arrowRight) {
-                handler.skipToNext();
                 return KeyEventResult.handled;
               }
               return KeyEventResult.ignored;
@@ -190,9 +181,9 @@ class _NowPlayingLayout extends StatelessWidget {
           // ── RIGHT: editorial info + controls ─────────────────────────
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(48, 0, 40, 0),
+              padding: const EdgeInsets.fromLTRB(48, 28, 40, 24),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.start,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // "NOW PLAYING" label
@@ -246,17 +237,17 @@ class _NowPlayingLayout extends StatelessWidget {
                     ),
                   ),
 
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 24),
 
                   // Progress bar
                   _TvProgressBar(handler: handler, ambient: ambient),
 
-                  const SizedBox(height: 36),
+                  const SizedBox(height: 20),
 
                   // Main transport controls
                   _TransportControls(handler: handler, ambient: ambient),
 
-                  const SizedBox(height: 48),
+                  const SizedBox(height: 28),
 
                   // Up Next queue preview
                   _UpNextPreview(handler: handler, ambient: ambient),
@@ -560,6 +551,7 @@ class _TransportControls extends StatelessWidget {
               size:        56,
               accentColor: ambient.playButtonColor,
               filled:      true,
+              autofocus:   true,
               onTap:       isPlaying ? handler.pause : handler.play,
             ),
             const SizedBox(width: 24),
@@ -614,7 +606,7 @@ class _UpNextPreview extends StatelessWidget {
             final currentId = mSnap.data?.id;
             final currentIdx = allTracks.indexWhere((t) => t.id == currentId);
             final upNext = currentIdx >= 0 && currentIdx + 1 < allTracks.length
-                ? allTracks.sublist(currentIdx + 1, min(currentIdx + 4, allTracks.length))
+                ? allTracks.sublist(currentIdx + 1, min(currentIdx + 3, allTracks.length))
                 : <MediaItem>[];
 
             if (upNext.isEmpty) return const SizedBox.shrink();
@@ -757,13 +749,15 @@ class _TvIconButton extends StatefulWidget {
   final double       size;
   final Color        accentColor;
   final bool         filled;
+  final bool         autofocus;
   final VoidCallback onTap;
 
   const _TvIconButton({
     required this.icon,
     required this.size,
     required this.accentColor,
-    this.filled = false,
+    this.filled    = false,
+    this.autofocus = false,
     required this.onTap,
   });
 
@@ -780,6 +774,7 @@ class _TvIconButtonState extends State<_TvIconButton> {
     final btnSz  = widget.size + 20.0;
 
     return Focus(
+      autofocus: widget.autofocus,
       onFocusChange: (v) => setState(() => _focused = v),
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent &&
