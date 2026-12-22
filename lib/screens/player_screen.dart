@@ -16,6 +16,7 @@ import '../providers.dart';
 import '../theme/ambient_theme.dart';
 import '../theme/vibe_theme.dart';
 import '../widgets/add_to_playlist_sheet.dart';
+import '../services/cast_service.dart';
 
 const _kTopBarH        = 56.0;   // drag handle + options row
 const _kControlsPanelH = 320.0;
@@ -723,7 +724,7 @@ class _ContentState extends ConsumerState<_Content> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(
         children: [
-          const SizedBox(width: 48),
+          _CastButton(item: widget.item),
           Expanded(
             child: Center(
               child: Container(
@@ -2567,6 +2568,70 @@ class _LandscapeQueuePanel extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+// ── Cast button (Android only) ──────────────────────────────────────────────
+class _CastButton extends ConsumerStatefulWidget {
+  final MediaItem item;
+  const _CastButton({required this.item});
+
+  @override
+  ConsumerState<_CastButton> createState() => _CastButtonState();
+}
+
+class _CastButtonState extends ConsumerState<_CastButton> {
+  bool _available  = false;
+  bool _connected  = false;
+  String? _device;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final svc = ref.read(castServiceProvider);
+    final avail = await svc.isAvailable();
+    if (!mounted) return;
+    if (!avail) { setState(() => _available = false); return; }
+    final conn   = await svc.isConnected();
+    final device = conn ? await svc.getDeviceName() : null;
+    if (!mounted) return;
+    setState(() { _available = true; _connected = conn; _device = device; });
+  }
+
+  Future<void> _onTap() async {
+    final svc = ref.read(castServiceProvider);
+    if (_connected) {
+      await svc.stopCasting();
+      if (!mounted) return;
+      setState(() { _connected = false; _device = null; });
+    } else {
+      await svc.castTrack(widget.item);
+      // Give the native dialog time to settle then re-check state.
+      await Future.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      final conn   = await svc.isConnected();
+      final device = conn ? await svc.getDeviceName() : null;
+      if (!mounted) return;
+      setState(() { _connected = conn; _device = device; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_available) return const SizedBox(width: 48);
+    return IconButton(
+      icon: Icon(
+        _connected ? Icons.cast_connected : Icons.cast,
+        color: _connected ? const Color(0xFF7C3AED) : Colors.white.withAlpha(0x88),
+        size: 22,
+      ),
+      tooltip: _connected ? 'Casting to $_device' : 'Cast to speaker',
+      onPressed: _onTap,
     );
   }
 }

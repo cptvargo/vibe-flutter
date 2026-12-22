@@ -46,6 +46,7 @@ MediaItem _toMediaItem(VibeTrack t, {String playbackContext = 'album'}) {
                                ? t.raw['AlbumArtist'] as String
                                : t.artist.split(' & ').first,
       'artworkHttpsUrl':   t.artworkUrl,  // stable HTTPS URL for in-app CachedNetworkImage
+      'remoteUrl':         t.url,         // Jellyfin stream URL for Cast (never a local file path)
       'colorUrl':          t.colorUrl,
       'blurHash':          t.blurHash,
       'durationMicros':    t.duration.inMicroseconds,
