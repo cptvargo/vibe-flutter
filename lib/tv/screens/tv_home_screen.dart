@@ -182,9 +182,10 @@ class _TheStageState extends State<_TheStage> {
 
   @override
   Widget build(BuildContext context) {
-    final accent  = widget.ambient.waveformActive;
-    final screenH = MediaQuery.of(context).size.height;
-    final artSz   = (screenH * 0.42).clamp(180.0, 380.0);
+    final accent      = widget.ambient.waveformActive;
+    final screenH     = MediaQuery.of(context).size.height;
+    // Subtract mini player bar (68px) so Stage fits in the reduced content area.
+    final artSz       = ((screenH - 68) * 0.40).clamp(160.0, 350.0);
 
     return StreamBuilder<MediaItem?>(
       stream: widget.handler.mediaItem,
@@ -392,7 +393,7 @@ class _StageProgressLine extends StatelessWidget {
   }
 }
 
-// ── Mini transport in the stage card ─────────────────────────────────────────
+// ── Mini transport in the stage card — D-pad focusable ───────────────────────
 class _StageTransport extends StatelessWidget {
   final VibeAudioHandler handler;
   final Color            accent;
@@ -407,20 +408,102 @@ class _StageTransport extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.skip_previous_rounded,
-                size: 28, color: Colors.white.withAlpha(0xBB)),
-            const SizedBox(width: 24),
-            Icon(
-              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              size:  36,
-              color: accent,
+            _TransportBtn(
+              icon:   Icons.skip_previous_rounded,
+              size:   26,
+              accent: accent,
+              onTap:  handler.skipToPrevious,
             ),
-            const SizedBox(width: 24),
-            Icon(Icons.skip_next_rounded,
-                size: 28, color: Colors.white.withAlpha(0xBB)),
+            const SizedBox(width: 20),
+            _TransportBtn(
+              icon:      isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              size:      34,
+              accent:    accent,
+              filled:    true,
+              autofocus: true,
+              onTap:     isPlaying ? handler.pause : handler.play,
+            ),
+            const SizedBox(width: 20),
+            _TransportBtn(
+              icon:   Icons.skip_next_rounded,
+              size:   26,
+              accent: accent,
+              onTap:  handler.skipToNext,
+            ),
           ],
         );
       },
+    );
+  }
+}
+
+// RepaintBoundary + no BoxShadow — safe for Onn
+class _TransportBtn extends StatefulWidget {
+  final IconData     icon;
+  final double       size;
+  final Color        accent;
+  final bool         filled;
+  final bool         autofocus;
+  final VoidCallback onTap;
+
+  const _TransportBtn({
+    required this.icon,
+    required this.size,
+    required this.accent,
+    this.filled    = false,
+    this.autofocus = false,
+    required this.onTap,
+  });
+
+  @override
+  State<_TransportBtn> createState() => _TransportBtnState();
+}
+
+class _TransportBtnState extends State<_TransportBtn> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final btnSz = widget.size + 16.0;
+    return RepaintBoundary(
+      child: Focus(
+        autofocus: widget.autofocus,
+        onFocusChange: (v) => setState(() => _focused = v),
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              (event.logicalKey == LogicalKeyboardKey.select ||
+               event.logicalKey == LogicalKeyboardKey.enter)) {
+            widget.onTap();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width:  btnSz,
+            height: btnSz,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.filled
+                  ? (_focused
+                      ? Color.lerp(widget.accent, Colors.white, 0.15)
+                      : widget.accent)
+                  : (_focused
+                      ? widget.accent.withAlpha(0x28)
+                      : Colors.transparent),
+            ),
+            child: Icon(
+              widget.icon,
+              size:  widget.size,
+              color: widget.filled
+                  ? Colors.white
+                  : (_focused ? widget.accent : Colors.white.withAlpha(0xBB)),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

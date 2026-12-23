@@ -1199,7 +1199,7 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
                             ),
                             const SizedBox(height: 28),
 
-                            // Artist image — large circle
+                            // Artist image — large circle, accent ring, no shadow
                             Center(
                               child: Container(
                                 constraints: BoxConstraints(
@@ -1208,18 +1208,10 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
                                 ),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color:      Colors.black.withAlpha(0xBB),
-                                      blurRadius: 50,
-                                      offset:     const Offset(0, 16),
-                                      spreadRadius: -8,
-                                    ),
-                                    BoxShadow(
-                                      color:      ambient.artworkGlow.withAlpha(0x44),
-                                      blurRadius: 40,
-                                    ),
-                                  ],
+                                  border: Border.all(
+                                    color: ambient.waveformActive.withAlpha(0x66),
+                                    width: 2,
+                                  ),
                                 ),
                                 child: ClipOval(
                                   child: CachedNetworkImage(

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../tv_tab.dart';
 
-const _kRailW = 68.0;
+const _kRailW = 86.0;
 
 class TvLeftRail extends StatelessWidget {
   final TvTab      selected;
@@ -164,43 +164,45 @@ class _RailItemState extends State<_RailItem> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           width:  _kRailW,
-          height: 52,
+          height: 60,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             color: active
                 ? widget.accentColor.withAlpha(0x22)
                 : Colors.transparent,
-            boxShadow: active && widget.selected
-                ? [BoxShadow(
-                    color:      widget.accentColor.withAlpha(0x33),
-                    blurRadius: 16,
-                  )]
-                : [],
           ),
-          child: Stack(
-            alignment: Alignment.center,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 widget.icon,
-                size:  24,
+                size:  22,
                 color: active
                     ? widget.accentColor
                     : Colors.white.withAlpha(0x55),
               ),
+              const SizedBox(height: 4),
+              Text(
+                widget.label.toUpperCase(),
+                style: TextStyle(
+                  color: active
+                      ? widget.accentColor
+                      : Colors.white.withAlpha(0x44),
+                  fontSize:      8,
+                  fontWeight:    FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              // Selected indicator — 2px line at bottom of item, no shadow
               if (widget.selected)
-                Positioned(
-                  right: 0, top: 8, bottom: 8,
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
                   child: Container(
-                    width: 3,
+                    width:  24,
+                    height: 2,
                     decoration: BoxDecoration(
                       color:        widget.accentColor,
-                      borderRadius: BorderRadius.circular(2),
-                      boxShadow: [
-                        BoxShadow(
-                          color:      widget.accentColor.withAlpha(0xAA),
-                          blurRadius: 8,
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(1),
                     ),
                   ),
                 ),
