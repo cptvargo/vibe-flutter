@@ -3,12 +3,29 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final castServiceProvider = Provider<CastService>((_) => CastService());
+final castServiceProvider = Provider<CastService>((_) => CastService._());
 
 class CastService {
   static const _ch = MethodChannel('com.playvibemusic.vibe/cast');
 
-  // Returns false on non-Android or when Play Services are absent.
+  // Callback fired when Cast session starts or ends (Android → Flutter).
+  void Function(bool connected)? onSessionChanged;
+
+  CastService._() {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _ch.setMethodCallHandler(_handleNative);
+    }
+  }
+
+  Future<void> _handleNative(MethodCall call) async {
+    switch (call.method) {
+      case 'onSessionStarted':
+        onSessionChanged?.call(true);
+      case 'onSessionEnded':
+        onSessionChanged?.call(false);
+    }
+  }
+
   Future<bool> isAvailable() async {
     if (defaultTargetPlatform != TargetPlatform.android) return false;
     try {
@@ -36,7 +53,6 @@ class CastService {
   }
 
   // Open Cast device chooser and load the given track once a session starts.
-  // Uses 'remoteUrl' extra (Jellyfin stream URL) so local downloads still cast.
   Future<void> castTrack(MediaItem item) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     final extras = item.extras ?? {};
@@ -53,13 +69,23 @@ class CastService {
         'album':  item.album ?? '',
         'artUrl': extras['artworkHttpsUrl'] as String?,
       });
-    } on PlatformException catch (_) {}
+    } on PlatformException catch (e) {
+      debugPrint('CastService.castTrack error: $e');
+    }
+  }
+
+  Future<void> castPlay() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try { await _ch.invokeMethod('castPlay'); } on PlatformException catch (_) {}
+  }
+
+  Future<void> castPause() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try { await _ch.invokeMethod('castPause'); } on PlatformException catch (_) {}
   }
 
   Future<void> stopCasting() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
-    try {
-      await _ch.invokeMethod('stopCasting');
-    } on PlatformException catch (_) {}
+    try { await _ch.invokeMethod('stopCasting'); } on PlatformException catch (_) {}
   }
 }

@@ -19,6 +19,9 @@ final audioHandlerProvider = Provider<VibeAudioHandler>(
 // True while the full player screen is on the navigation stack
 final playerOpenProvider = StateProvider<bool>((ref) => false);
 
+// True when a Cast (Chromecast) session is active
+final castConnectedProvider = StateProvider<bool>((ref) => false);
+
 // True when the currently playing track is from the AI library
 final isAIProvider = StateProvider<bool>((ref) => false);
 

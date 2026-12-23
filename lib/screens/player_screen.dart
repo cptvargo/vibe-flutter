@@ -898,7 +898,14 @@ class _ContentState extends ConsumerState<_Content> {
                         intensity: 1.0,
                         palette: palette,
                         customIcon: isPlaying ? const _ThinPauseIcon(height: 20) : null,
-                        onTap: () => isPlaying ? handler.pause() : handler.play(),
+                        onTap: () {
+                          final cast = ref.read(castServiceProvider);
+                          if (ref.read(castConnectedProvider)) {
+                            isPlaying ? cast.castPause() : cast.castPlay();
+                          } else {
+                            isPlaying ? handler.pause() : handler.play();
+                          }
+                        },
                       ),
                       const SizedBox(width: 20),
                       _PlainIconButton(
@@ -1239,9 +1246,14 @@ class _ContentState extends ConsumerState<_Content> {
                                                 iconSize: 28,
                                                 inactiveColor: Colors.white.withAlpha(0xDD),
                                                 activeColor: Colors.white,
-                                                onTap: () => playing
-                                                    ? widget.handler.pause()
-                                                    : widget.handler.play(),
+                                                onTap: () {
+                                                  final cast = ref.read(castServiceProvider);
+                                                  if (ref.read(castConnectedProvider)) {
+                                                    playing ? cast.castPause() : cast.castPlay();
+                                                  } else {
+                                                    playing ? widget.handler.pause() : widget.handler.play();
+                                                  }
+                                                },
                                               );
                                             },
                                           ),
@@ -2341,7 +2353,14 @@ class _LandscapeControls extends ConsumerWidget {
                         intensity: 1.0,
                         palette: palette,
                         customIcon: isPlaying ? const _ThinPauseIcon(height: 16) : null,
-                        onTap: () => isPlaying ? handler.pause() : handler.play(),
+                        onTap: () {
+                          final cast = ref.read(castServiceProvider);
+                          if (ref.read(castConnectedProvider)) {
+                            isPlaying ? cast.castPause() : cast.castPlay();
+                          } else {
+                            isPlaying ? handler.pause() : handler.play();
+                          }
+                        },
                       ),
                       const SizedBox(width: 20),
                       _PlainIconButton(
@@ -2597,10 +2616,25 @@ class _CastButtonState extends ConsumerState<_CastButton> {
     final avail = await svc.isAvailable();
     if (!mounted) return;
     if (!avail) { setState(() => _available = false); return; }
+
+    // Wire native session events into local state + global provider.
+    svc.onSessionChanged = (connected) {
+      if (!mounted) return;
+      _updateConnection(connected);
+    };
+
     final conn   = await svc.isConnected();
     final device = conn ? await svc.getDeviceName() : null;
     if (!mounted) return;
     setState(() { _available = true; _connected = conn; _device = device; });
+    ref.read(castConnectedProvider.notifier).state = conn;
+  }
+
+  Future<void> _updateConnection(bool connected) async {
+    final device = connected ? await ref.read(castServiceProvider).getDeviceName() : null;
+    if (!mounted) return;
+    setState(() { _connected = connected; _device = device; });
+    ref.read(castConnectedProvider.notifier).state = connected;
   }
 
   Future<void> _onTap() async {
@@ -2609,15 +2643,10 @@ class _CastButtonState extends ConsumerState<_CastButton> {
       await svc.stopCasting();
       if (!mounted) return;
       setState(() { _connected = false; _device = null; });
+      ref.read(castConnectedProvider.notifier).state = false;
     } else {
       await svc.castTrack(widget.item);
-      // Give the native dialog time to settle then re-check state.
-      await Future.delayed(const Duration(seconds: 2));
-      if (!mounted) return;
-      final conn   = await svc.isConnected();
-      final device = conn ? await svc.getDeviceName() : null;
-      if (!mounted) return;
-      setState(() { _connected = conn; _device = device; });
+      // Session events fire via onSessionChanged; no need to poll here.
     }
   }
 
