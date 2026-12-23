@@ -2672,13 +2672,6 @@ class _CastButtonState extends ConsumerState<_CastButton> {
       _updateConnection(connected);
     };
 
-    // Keep Cast position providers in sync for the seek bar.
-    svc.onPositionUpdated = (posMs, durMs) {
-      if (!mounted) return;
-      ref.read(castPositionMsProvider.notifier).state = posMs;
-      ref.read(castDurationMsProvider.notifier).state = durMs;
-    };
-
     final conn   = await svc.isConnected();
     final device = conn ? await svc.getDeviceName() : null;
     if (!mounted) return;
@@ -2726,7 +2719,6 @@ class _CastButtonState extends ConsumerState<_CastButton> {
 
   @override
   void dispose() {
-    ref.read(castServiceProvider).onPositionUpdated = null;
     super.dispose();
   }
 

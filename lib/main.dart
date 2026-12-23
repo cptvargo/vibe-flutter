@@ -152,11 +152,25 @@ Future<void> main() async {
   );
   final castSvc = container.read(castServiceProvider);
 
+  // Manage _castBlocked + castConnectedProvider globally — not tied to any screen.
+  // This fires before the player screen's onSessionChanged so the flag is correct
+  // even when the player screen is not mounted.
+  castSvc.onSessionChangedGlobal = (connected) {
+    handler.setCastBlocked(connected);
+    container.read(castConnectedProvider.notifier).state = connected;
+  };
+
   // When Cast finishes a track naturally, advance the queue globally.
   castSvc.onTrackFinished = () => handler.skipToNext();
 
   // When a skip completes while casting, reload the new track on the Cast device.
   handler.onCastTrackReady = (item) => castSvc.castTrack(item);
+
+  // Keep Cast position providers in sync globally — not tied to any screen.
+  castSvc.onPositionUpdated = (posMs, durMs) {
+    container.read(castPositionMsProvider.notifier).state = posMs;
+    container.read(castDurationMsProvider.notifier).state = durMs;
+  };
 
   runApp(
     UncontrolledProviderScope(

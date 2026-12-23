@@ -105,6 +105,7 @@ class MainActivity : AudioServiceActivity() {
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
             Log.d(TAG, "Session resumed")
             attachMediaClientListener(session)
+            runOnUiThread { flutterChannel?.invokeMethod("onSessionStarted", null) }
         }
         override fun onSessionStarting(session: CastSession) { Log.d(TAG, "Session starting") }
         override fun onSessionStartFailed(session: CastSession, error: Int) { Log.e(TAG, "Session start FAILED error=$error") }
@@ -119,21 +120,20 @@ class MainActivity : AudioServiceActivity() {
         try {
             castContext = CastContext.getSharedInstance(this)
             Log.d(TAG, "CastContext OK, selector=${castContext?.mergedSelector}")
+            // Register session listener once for the lifetime of the Activity — matches
+            // Plexamp's pattern (onHostPause does nothing; listeners stay through backgrounding).
+            castContext?.sessionManager?.addSessionManagerListener(sessionListener, CastSession::class.java)
+            // If a Cast session is already active (e.g. app restarted), attach listeners now.
+            castContext?.sessionManager?.currentCastSession?.let { attachMediaClientListener(it) }
         } catch (e: Exception) {
             Log.e(TAG, "CastContext init failed: ${e.message}")
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        castContext?.sessionManager?.addSessionManagerListener(sessionListener, CastSession::class.java)
-        // If a Cast session is already active (e.g. app restarted), attach listeners now.
-        castContext?.sessionManager?.currentCastSession?.let { attachMediaClientListener(it) }
-    }
-
-    override fun onStop() {
-        super.onStop()
+    override fun onDestroy() {
+        super.onDestroy()
         castContext?.sessionManager?.removeSessionManagerListener(sessionListener, CastSession::class.java)
+        detachMediaClientListener()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

@@ -15,8 +15,9 @@ class TvSearchScreen extends ConsumerStatefulWidget {
 }
 
 class _TvSearchScreenState extends ConsumerState<TvSearchScreen> {
-  final _ctrl      = TextEditingController();
-  final _fieldFocus = FocusNode(debugLabel: 'search-field');
+  final _ctrl             = TextEditingController();
+  final _fieldFocus        = FocusNode(debugLabel: 'search-field');
+  final _firstResultFocus  = FocusNode(debugLabel: 'search-result-0');
   Timer? _debounce;
 
   List<Map<String, dynamic>> _results  = [];
@@ -35,6 +36,7 @@ class _TvSearchScreenState extends ConsumerState<TvSearchScreen> {
   void dispose() {
     _ctrl.dispose();
     _fieldFocus.dispose();
+    _firstResultFocus.dispose();
     _debounce?.cancel();
     super.dispose();
   }
@@ -51,7 +53,14 @@ class _TvSearchScreenState extends ConsumerState<TvSearchScreen> {
       try {
         final r = await JellyfinApi.search(q);
         final items = (r['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-        if (mounted) setState(() { _results = items; _searching = false; });
+        if (mounted) {
+          setState(() { _results = items; _searching = false; });
+          if (items.isNotEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _firstResultFocus.requestFocus();
+            });
+          }
+        }
       } catch (_) {
         if (mounted) setState(() => _searching = false);
       }
@@ -193,12 +202,13 @@ class _TvSearchScreenState extends ConsumerState<TvSearchScreen> {
               : null;
 
           return _ResultRow(
-            type:     type,
-            imgUrl:   imgUrl,
-            name:     name,
-            subtitle: sub,
-            accent:   accent,
-            onTap:    () => _handleTap(item),
+            type:      type,
+            imgUrl:    imgUrl,
+            name:      name,
+            subtitle:  sub,
+            accent:    accent,
+            focusNode: index == 0 ? _firstResultFocus : null,
+            onTap:     () => _handleTap(item),
           );
         },
       );
@@ -252,11 +262,12 @@ class _TvSearchScreenState extends ConsumerState<TvSearchScreen> {
 
 // ── Single search result row ──────────────────────────────────────────────────
 class _ResultRow extends StatefulWidget {
-  final String    type;
-  final String?   imgUrl;
-  final String    name;
-  final String    subtitle;
-  final Color     accent;
+  final String     type;
+  final String?    imgUrl;
+  final String     name;
+  final String     subtitle;
+  final Color      accent;
+  final FocusNode? focusNode;
   final VoidCallback onTap;
 
   const _ResultRow({
@@ -266,6 +277,7 @@ class _ResultRow extends StatefulWidget {
     required this.subtitle,
     required this.accent,
     required this.onTap,
+    this.focusNode,
   });
 
   @override State<_ResultRow> createState() => _ResultRowState();
@@ -291,6 +303,7 @@ class _ResultRowState extends State<_ResultRow> {
   @override
   Widget build(BuildContext context) {
     return Focus(
+      focusNode: widget.focusNode,
       onFocusChange: (v) {
         setState(() => _focused = v);
         if (v) {

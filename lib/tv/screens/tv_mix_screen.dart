@@ -141,7 +141,7 @@ class _TvMixScreenState extends ConsumerState<TvMixScreen> {
         // ── Right: browsable artist grid ────────────────────────────────────
         Expanded(
           child: FocusTraversalGroup(
-            policy: ReadingOrderTraversalPolicy(),
+            policy: WidgetOrderTraversalPolicy(),
             child: LayoutBuilder(
               builder: (ctx, constraints) {
                 final cols   = _cols(constraints.maxWidth);
@@ -215,6 +215,12 @@ class _MixSidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Flexible(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
           // Label
           Text(
             'ARTIST MIX',
@@ -323,10 +329,14 @@ class _MixSidebar extends StatelessWidget {
             ),
             const SizedBox(height: 28),
           ],
+                ],
+              ),
+            ),
+          ),
 
-          const Spacer(),
+          const SizedBox(height: 20),
 
-          // Play Mix button
+          // Play Mix button — always visible at bottom
           _PlayMixButton(
             accent:    accent,
             playing:   playing,
@@ -385,22 +395,22 @@ class _PlayMixButtonState extends State<_PlayMixButton> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           width:    double.infinity,
-          padding:  const EdgeInsets.symmetric(vertical: 16),
+          padding:  const EdgeInsets.symmetric(vertical: 18),
           decoration: BoxDecoration(
+            // White fill when enabled — maximum contrast against dark sidebar
             color: on
-                ? (_focused
-                    ? Color.lerp(widget.accent, Colors.white, 0.15)
-                    : widget.accent)
-                : Colors.white.withAlpha(0x14),
+                ? (_focused ? Colors.white : Colors.white.withAlpha(0xEE))
+                : Colors.white.withAlpha(0x18),
             borderRadius: BorderRadius.circular(14),
           ),
           child: widget.playing
-              ? const Center(
+              ? Center(
                   child: SizedBox(
                     width:  18,
                     height: 18,
                     child:  CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2,
+                        color: on ? Colors.black : Colors.white),
                   ),
                 )
               : Row(
@@ -408,16 +418,16 @@ class _PlayMixButtonState extends State<_PlayMixButton> {
                   children: [
                     Icon(
                       Icons.shuffle_rounded,
-                      color: on ? Colors.white : Colors.white.withAlpha(0x44),
+                      color: on ? Colors.black : Colors.white.withAlpha(0x33),
                       size:  20,
                     ),
                     const SizedBox(width: 10),
                     Text(
-                      'Play Mix',
+                      on ? 'Play Mix' : 'Select Artists',
                       style: TextStyle(
-                        color:      on ? Colors.white : Colors.white.withAlpha(0x44),
-                        fontWeight: FontWeight.w700,
-                        fontSize:   16,
+                        color:      on ? Colors.black : Colors.white.withAlpha(0x33),
+                        fontWeight: FontWeight.w800,
+                        fontSize:   15,
                       ),
                     ),
                   ],
@@ -502,23 +512,30 @@ class _MixArtistCardState extends State<_MixArtistCard> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Circle with border on focus/selection — no shadow
+                // Circle image
                 Container(
                   width:  sz,
                   height: sz,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
+                    // White border on focus, white thicker on selected — always visible
                     border: Border.all(
                       color: widget.selected
-                          ? accent
-                          : (_focused ? accent.withAlpha(0xBB) : Colors.transparent),
-                      width: widget.selected ? 3 : 2,
+                          ? Colors.white
+                          : (_focused ? Colors.white.withAlpha(0xDD) : Colors.white.withAlpha(0x22)),
+                      width: widget.selected ? 5 : (_focused ? 3 : 1),
                     ),
                   ),
                   child: ClipOval(
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
+                        // Dim unselected/unfocused at distance so selected pops
+                        ColoredBox(
+                          color: Colors.black.withAlpha(
+                            widget.selected ? 0x00 : (_focused ? 0x00 : 0x88),
+                          ),
+                        ),
                         widget.imgUrl != null
                             ? CachedNetworkImage(
                                 imageUrl:    widget.imgUrl!,
@@ -529,14 +546,14 @@ class _MixArtistCardState extends State<_MixArtistCard> {
                                     _Initial(name: widget.name, sz: sz, accent: accent),
                               )
                             : _Initial(name: widget.name, sz: sz, accent: accent),
-                        // Selection overlay — flat color, no blur
+                        // Heavy dark overlay on selected so checkmark is unmissable
                         if (widget.selected)
-                          ColoredBox(
-                            color: accent.withAlpha(0x55),
-                            child: const Center(
-                              child: Icon(Icons.check_rounded,
-                                  color: Colors.white, size: 32),
-                            ),
+                          const ColoredBox(color: Color(0xBB000000)),
+                        // Large checkmark — no badge circle, just the icon big
+                        if (widget.selected)
+                          Center(
+                            child: Icon(Icons.check_rounded,
+                                color: Colors.white, size: sz * 0.52),
                           ),
                       ],
                     ),
@@ -551,11 +568,11 @@ class _MixArtistCardState extends State<_MixArtistCard> {
                   style: TextStyle(
                     color: widget.selected
                         ? Colors.white
-                        : (_focused ? Colors.white : Colors.white.withAlpha(0xCC)),
-                    fontSize:   12,
-                    fontWeight: (widget.selected || _focused)
-                        ? FontWeight.w600
-                        : FontWeight.w400,
+                        : (_focused ? Colors.white : Colors.white.withAlpha(0x66)),
+                    fontSize:   widget.selected ? 13 : 12,
+                    fontWeight: widget.selected
+                        ? FontWeight.w700
+                        : (_focused ? FontWeight.w600 : FontWeight.w400),
                     height: 1.3,
                   ),
                 ),

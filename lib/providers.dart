@@ -25,6 +25,10 @@ final castConnectedProvider = StateProvider<bool>((ref) => false);
 // True when Cast is actively playing (false = paused or not connected)
 final castPlayingProvider = StateProvider<bool>((ref) => false);
 
+// Cast playback position and duration in milliseconds (0 when not casting)
+final castPositionMsProvider = StateProvider<int>((ref) => 0);
+final castDurationMsProvider = StateProvider<int>((ref) => 0);
+
 // True when the currently playing track is from the AI library
 final isAIProvider = StateProvider<bool>((ref) => false);
 

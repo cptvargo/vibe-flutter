@@ -8,8 +8,18 @@ final castServiceProvider = Provider<CastService>((_) => CastService._());
 class CastService {
   static const _ch = MethodChannel('com.playvibemusic.vibe/cast');
 
+  // Global callback — fires before onSessionChanged, not gated by any screen.
+  // main.dart wires this to manage setCastBlocked + castConnectedProvider.
+  void Function(bool connected)? onSessionChangedGlobal;
+
   // Callback fired when Cast session starts or ends (Android → Flutter).
   void Function(bool connected)? onSessionChanged;
+
+  // Callback fired when the Cast device finishes a track naturally.
+  void Function()? onTrackFinished;
+
+  // Callback fired every ~500ms with current Cast position and duration (ms).
+  void Function(int positionMs, int durationMs)? onPositionUpdated;
 
   CastService._() {
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -20,9 +30,19 @@ class CastService {
   Future<void> _handleNative(MethodCall call) async {
     switch (call.method) {
       case 'onSessionStarted':
+        onSessionChangedGlobal?.call(true);
         onSessionChanged?.call(true);
       case 'onSessionEnded':
+        onSessionChangedGlobal?.call(false);
         onSessionChanged?.call(false);
+      case 'onCastTrackFinished':
+        onTrackFinished?.call();
+      case 'onCastPositionUpdated':
+        final args = call.arguments as Map;
+        onPositionUpdated?.call(
+          (args['position'] as num).toInt(),
+          (args['duration'] as num).toInt(),
+        );
     }
   }
 
@@ -82,6 +102,12 @@ class CastService {
   Future<void> castPause() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     try { await _ch.invokeMethod('castPause'); } on PlatformException catch (_) {}
+  }
+
+  Future<void> castSeek(int positionMs) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try { await _ch.invokeMethod('castSeek', {'positionMs': positionMs}); }
+    on PlatformException catch (_) {}
   }
 
   Future<void> stopCasting() async {
