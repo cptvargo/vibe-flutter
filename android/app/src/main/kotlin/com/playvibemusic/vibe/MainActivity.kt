@@ -10,9 +10,11 @@ import androidx.mediarouter.app.MediaRouteChooserDialog
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
+import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -33,9 +35,63 @@ class MainActivity : AudioServiceActivity() {
     private var pendingAlbum: String? = null
     private var pendingArtUrl: String? = null
 
+    private var trackedClient: RemoteMediaClient? = null
+    // Guard: only emit onCastTrackFinished after a track has actually been playing.
+    // Prevents stale IDLE/FINISHED on the receiver from firing the callback at load time.
+    private var castHasBeenPlaying = false
+
+    private val progressListener = RemoteMediaClient.ProgressListener { progressMs, durationMs ->
+        if (progressMs > 500) castHasBeenPlaying = true
+        runOnUiThread {
+            flutterChannel?.invokeMethod("onCastPositionUpdated", mapOf(
+                "position" to progressMs,
+                "duration" to durationMs,
+            ))
+        }
+    }
+
+    private val mediaClientListener = object : RemoteMediaClient.Listener {
+        override fun onStatusUpdated() {
+            val status = trackedClient?.mediaStatus ?: return
+            when (status.playerState) {
+                MediaStatus.PLAYER_STATE_PLAYING -> castHasBeenPlaying = true
+                MediaStatus.PLAYER_STATE_IDLE -> {
+                    if (castHasBeenPlaying && status.idleReason == MediaStatus.IDLE_REASON_FINISHED) {
+                        Log.d(TAG, "Cast track finished naturally — notifying Flutter")
+                        castHasBeenPlaying = false
+                        runOnUiThread { flutterChannel?.invokeMethod("onCastTrackFinished", null) }
+                    }
+                }
+            }
+        }
+        override fun onMetadataUpdated() {}
+        override fun onQueueStatusUpdated() {}
+        override fun onPreloadStatusUpdated() {}
+        override fun onSendingRemoteMediaRequest() {}
+        override fun onAdBreakStatusUpdated() {}
+    }
+
+    private fun attachMediaClientListener(session: CastSession) {
+        val client = session.remoteMediaClient ?: return
+        trackedClient?.removeListener(mediaClientListener)
+        trackedClient?.removeProgressListener(progressListener)
+        trackedClient = client
+        castHasBeenPlaying = false
+        client.addListener(mediaClientListener)
+        client.addProgressListener(progressListener, 500)
+        Log.d(TAG, "RemoteMediaClient listeners attached")
+    }
+
+    private fun detachMediaClientListener() {
+        trackedClient?.removeListener(mediaClientListener)
+        trackedClient?.removeProgressListener(progressListener)
+        trackedClient = null
+    }
+
     private val sessionListener = object : SessionManagerListener<CastSession> {
         override fun onSessionStarted(session: CastSession, sessionId: String) {
             Log.d(TAG, "Session started: $sessionId")
+            attachMediaClientListener(session)
             pendingUrl?.let { url ->
                 loadMediaOnCast(session, url, pendingTitle ?: "", pendingArtist, pendingAlbum, pendingArtUrl)
             }
@@ -43,9 +99,13 @@ class MainActivity : AudioServiceActivity() {
         }
         override fun onSessionEnded(session: CastSession, error: Int) {
             Log.d(TAG, "Session ended error=$error")
+            detachMediaClientListener()
             runOnUiThread { flutterChannel?.invokeMethod("onSessionEnded", null) }
         }
-        override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) { Log.d(TAG, "Session resumed") }
+        override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
+            Log.d(TAG, "Session resumed")
+            attachMediaClientListener(session)
+        }
         override fun onSessionStarting(session: CastSession) { Log.d(TAG, "Session starting") }
         override fun onSessionStartFailed(session: CastSession, error: Int) { Log.e(TAG, "Session start FAILED error=$error") }
         override fun onSessionEnding(session: CastSession) {}
@@ -64,13 +124,15 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onStart() {
+        super.onStart()
         castContext?.sessionManager?.addSessionManagerListener(sessionListener, CastSession::class.java)
+        // If a Cast session is already active (e.g. app restarted), attach listeners now.
+        castContext?.sessionManager?.currentCastSession?.let { attachMediaClientListener(it) }
     }
 
-    override fun onPause() {
-        super.onPause()
+    override fun onStop() {
+        super.onStop()
         castContext?.sessionManager?.removeSessionManagerListener(sessionListener, CastSession::class.java)
     }
 
@@ -126,6 +188,7 @@ class MainActivity : AudioServiceActivity() {
                     val existing = ctx.sessionManager.currentCastSession
                     if (existing != null) {
                         Log.d(TAG, "Already connected — loading media")
+                        attachMediaClientListener(existing)
                         pendingUrl?.let { url ->
                             loadMediaOnCast(existing, url, pendingTitle ?: "", pendingArtist, pendingAlbum, pendingArtUrl)
                         }
@@ -163,6 +226,13 @@ class MainActivity : AudioServiceActivity() {
                     else result.error("NO_SESSION", "No active Cast session", null)
                 }
 
+                "castSeek" -> {
+                    val client = castContext?.sessionManager?.currentCastSession?.remoteMediaClient
+                    val posMs  = (call.argument<Number>("positionMs") ?: 0L).toLong()
+                    if (client != null) { client.seek(posMs); result.success(null) }
+                    else result.error("NO_SESSION", "No active Cast session", null)
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -195,6 +265,7 @@ class MainActivity : AudioServiceActivity() {
         artUrl: String?,
     ) {
         Log.d(TAG, "loadMediaOnCast title=$title url=${url.take(80)}")
+        castHasBeenPlaying = false
         val client = session.remoteMediaClient ?: run {
             Log.e(TAG, "loadMediaOnCast: no remoteMediaClient")
             return

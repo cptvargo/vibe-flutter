@@ -21,6 +21,7 @@ import 'services/offline_playlist_service.dart';
 import 'services/recently_played_service.dart';
 import 'services/last_played_service.dart';
 import 'services/on_deck_service.dart';
+import 'services/cast_service.dart';
 import 'providers.dart';
 
 Future<void> main() async {
@@ -142,9 +143,24 @@ Future<void> main() async {
 
   const _isTV = bool.fromEnvironment('TV', defaultValue: false);
 
+  // Build a single ProviderContainer so we can read castServiceProvider here
+  // and wire the Cast callbacks permanently — before any screen mounts.
+  // These callbacks must survive screen navigation so auto-advance and track
+  // reloads work regardless of which screen is currently visible.
+  final container = ProviderContainer(
+    overrides: [audioHandlerProvider.overrideWithValue(handler)],
+  );
+  final castSvc = container.read(castServiceProvider);
+
+  // When Cast finishes a track naturally, advance the queue globally.
+  castSvc.onTrackFinished = () => handler.skipToNext();
+
+  // When a skip completes while casting, reload the new track on the Cast device.
+  handler.onCastTrackReady = (item) => castSvc.castTrack(item);
+
   runApp(
-    ProviderScope(
-      overrides: [audioHandlerProvider.overrideWithValue(handler)],
+    UncontrolledProviderScope(
+      container: container,
       child: _isTV ? const TvVibeApp() : const VibeApp(),
     ),
   );

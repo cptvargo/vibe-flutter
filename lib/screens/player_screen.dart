@@ -760,16 +760,35 @@ class _ContentState extends ConsumerState<_Content> {
           return StreamBuilder<Duration>(
             stream: handler.positionStream,
             builder: (context, posSnap) {
-              final pos      = posSnap.data ?? Duration.zero;
-              // Prefer a non-zero duration: handler (live) → item.duration →
-              // extras fallback for cold-start before the source is loaded.
-              final hDur     = handler.duration;
-              final dur      = (hDur != null && hDur.inMilliseconds > 0)
-                  ? hDur
-                  : ((item.duration?.inMilliseconds ?? 0) > 0
-                      ? item.duration!
-                      : Duration(microseconds:
-                          item.extras?['durationMicros'] as int? ?? 0));
+              final casting    = ref.watch(castConnectedProvider);
+              final castPosMs  = ref.watch(castPositionMsProvider);
+              final castDurMs  = ref.watch(castDurationMsProvider);
+
+              final Duration pos;
+              final Duration dur;
+              if (casting) {
+                pos = Duration(milliseconds: castPosMs);
+                // Fall back to item duration until Cast device reports a non-zero one.
+                final hDur = handler.duration;
+                final fallback = (hDur != null && hDur.inMilliseconds > 0)
+                    ? hDur
+                    : ((item.duration?.inMilliseconds ?? 0) > 0
+                        ? item.duration!
+                        : Duration(microseconds:
+                            item.extras?['durationMicros'] as int? ?? 0));
+                dur = castDurMs > 0 ? Duration(milliseconds: castDurMs) : fallback;
+              } else {
+                pos = posSnap.data ?? Duration.zero;
+                // Prefer a non-zero duration: handler (live) → item.duration →
+                // extras fallback for cold-start before the source is loaded.
+                final hDur = handler.duration;
+                dur = (hDur != null && hDur.inMilliseconds > 0)
+                    ? hDur
+                    : ((item.duration?.inMilliseconds ?? 0) > 0
+                        ? item.duration!
+                        : Duration(microseconds:
+                            item.extras?['durationMicros'] as int? ?? 0));
+              }
               final progress = dur.inMilliseconds > 0
                   ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0).toDouble()
                   : 0.0;
@@ -859,9 +878,14 @@ class _ContentState extends ConsumerState<_Content> {
                     colorEnd:      ambient.waveformActive,
                     colorTail:     ambient.waveformTail,
                     inactiveColor: ambient.waveformInactive,
-                    onSeek: (ratio) => handler.seek(Duration(
-                      milliseconds: (ratio * dur.inMilliseconds).round(),
-                    )),
+                    onSeek: (ratio) {
+                      final ms = (ratio * dur.inMilliseconds).round();
+                      if (casting) {
+                        ref.read(castServiceProvider).castSeek(ms);
+                      } else {
+                        handler.seek(Duration(milliseconds: ms));
+                      }
+                    },
                   ),
 
                   Padding(
@@ -2211,8 +2235,21 @@ class _LandscapeControls extends ConsumerWidget {
         return StreamBuilder<Duration>(
           stream: handler.positionStream,
           builder: (context, posSnap) {
-            final pos      = posSnap.data ?? Duration.zero;
-            final dur      = handler.duration ?? item.duration ?? Duration.zero;
+            final casting   = ref.watch(castConnectedProvider);
+            final castPosMs = ref.watch(castPositionMsProvider);
+            final castDurMs = ref.watch(castDurationMsProvider);
+
+            final Duration pos;
+            final Duration dur;
+            if (casting) {
+              pos = Duration(milliseconds: castPosMs);
+              dur = castDurMs > 0
+                  ? Duration(milliseconds: castDurMs)
+                  : (handler.duration ?? item.duration ?? Duration.zero);
+            } else {
+              pos = posSnap.data ?? Duration.zero;
+              dur = handler.duration ?? item.duration ?? Duration.zero;
+            }
             final progress = dur.inMilliseconds > 0
                 ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0).toDouble()
                 : 0.0;
@@ -2301,9 +2338,14 @@ class _LandscapeControls extends ConsumerWidget {
                     colorEnd:      ambient.waveformActive,
                     colorTail:     ambient.waveformTail,
                     inactiveColor: ambient.waveformInactive,
-                    onSeek: (ratio) => handler.seek(Duration(
-                      milliseconds: (ratio * dur.inMilliseconds).round(),
-                    )),
+                    onSeek: (ratio) {
+                      final ms = (ratio * dur.inMilliseconds).round();
+                      if (casting) {
+                        ref.read(castServiceProvider).castSeek(ms);
+                      } else {
+                        handler.seek(Duration(milliseconds: ms));
+                      }
+                    },
                   ),
 
                   // Time row
@@ -2630,10 +2672,11 @@ class _CastButtonState extends ConsumerState<_CastButton> {
       _updateConnection(connected);
     };
 
-    // When the user skips while casting, reload the new track on the Cast device.
-    ref.read(audioHandlerProvider).onCastTrackReady = (item) {
+    // Keep Cast position providers in sync for the seek bar.
+    svc.onPositionUpdated = (posMs, durMs) {
       if (!mounted) return;
-      ref.read(castServiceProvider).castTrack(item);
+      ref.read(castPositionMsProvider.notifier).state = posMs;
+      ref.read(castDurationMsProvider.notifier).state = durMs;
     };
 
     final conn   = await svc.isConnected();
@@ -2683,7 +2726,7 @@ class _CastButtonState extends ConsumerState<_CastButton> {
 
   @override
   void dispose() {
-    ref.read(audioHandlerProvider).onCastTrackReady = null;
+    ref.read(castServiceProvider).onPositionUpdated = null;
     super.dispose();
   }
 
