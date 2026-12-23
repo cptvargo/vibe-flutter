@@ -14,6 +14,7 @@ import 'widgets/tv_ambient_bg.dart';
 import 'widgets/tv_left_rail.dart';
 import 'screens/tv_home_screen.dart';
 import 'screens/tv_library_screen.dart';
+import 'screens/tv_mix_screen.dart';
 import 'screens/tv_now_playing_screen.dart';
 import 'screens/tv_search_screen.dart';
 
@@ -33,6 +34,7 @@ class _TvShellState extends ConsumerState<TvShell> {
 
   final _homeFocus    = FocusNode(debugLabel: 'rail-home');
   final _libraryFocus = FocusNode(debugLabel: 'rail-library');
+  final _mixFocus     = FocusNode(debugLabel: 'rail-mix');
   final _searchFocus  = FocusNode(debugLabel: 'rail-search');
 
   @override
@@ -53,6 +55,7 @@ class _TvShellState extends ConsumerState<TvShell> {
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _homeFocus.dispose();
     _libraryFocus.dispose();
+    _mixFocus.dispose();
     _searchFocus.dispose();
     super.dispose();
   }
@@ -74,7 +77,7 @@ class _TvShellState extends ConsumerState<TvShell> {
     Navigator.push(
       context,
       PageRouteBuilder(
-        opaque:                  false,
+        opaque:                  true,
         barrierColor:            Colors.transparent,
         pageBuilder:             (_, anim, __) => FadeTransition(
           opacity: anim,
@@ -132,6 +135,7 @@ class _TvShellState extends ConsumerState<TvShell> {
   FocusNode get _activeFocusForTab => switch (_tab) {
     TvTab.home    => _homeFocus,
     TvTab.library => _libraryFocus,
+    TvTab.mix     => _mixFocus,
     TvTab.search  => _searchFocus,
   };
 
@@ -170,6 +174,7 @@ class _TvShellState extends ConsumerState<TvShell> {
                           onSelect:         (tab) => setState(() => _tab = tab),
                           homeFocusNode:    _homeFocus,
                           libraryFocusNode: _libraryFocus,
+                          mixFocusNode:     _mixFocus,
                           searchFocusNode:  _searchFocus,
                           onRailRight: () => FocusScope.of(context)
                               .focusInDirection(TraversalDirection.right),
@@ -203,6 +208,7 @@ class _TvShellState extends ConsumerState<TvShell> {
                                 child: switch (_tab) {
                                   TvTab.home    => const TvHomeScreen(),
                                   TvTab.library => const TvLibraryScreen(),
+                                  TvTab.mix     => const TvMixScreen(),
                                   TvTab.search  => const TvSearchScreen(),
                                 },
                               ),
@@ -511,7 +517,9 @@ class _TvScreensaverScreenState extends State<TvScreensaverScreen>
   Widget build(BuildContext context) {
     final accent = widget.ambient.waveformActive;
 
-    return GestureDetector(
+    return Scaffold(
+      backgroundColor: const Color(0xFF050508),
+      body: GestureDetector(
       onTap: () => Navigator.maybePop(context),
       child: Focus(
         autofocus: true,
@@ -612,9 +620,11 @@ class _TvScreensaverScreenState extends State<TvScreensaverScreen>
                 Positioned(
                   top: 32, left: 44,
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
@@ -628,9 +638,8 @@ class _TvScreensaverScreenState extends State<TvScreensaverScreen>
                               height:        1.0,
                             ),
                           ),
-                          const SizedBox(width: 6),
                           Text(
-                            _ampm,
+                            ' $_ampm',
                             style: TextStyle(
                               color:         Colors.white.withAlpha(0x77),
                               fontSize:      16,
@@ -762,6 +771,7 @@ class _TvScreensaverScreenState extends State<TvScreensaverScreen>
             );
           },
         ),
+      ),
       ),
     );
   }

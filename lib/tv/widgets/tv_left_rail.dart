@@ -14,6 +14,7 @@ class TvLeftRail extends StatelessWidget {
   // when the user presses D-pad Left from the content area.
   final FocusNode homeFocusNode;
   final FocusNode libraryFocusNode;
+  final FocusNode mixFocusNode;
   final FocusNode searchFocusNode;
 
   const TvLeftRail({
@@ -24,6 +25,7 @@ class TvLeftRail extends StatelessWidget {
     required this.onRailRight,
     required this.homeFocusNode,
     required this.libraryFocusNode,
+    required this.mixFocusNode,
     required this.searchFocusNode,
   });
 
@@ -67,6 +69,16 @@ class TvLeftRail extends StatelessWidget {
             accentColor: accentColor,
             focusNode:   libraryFocusNode,
             onTap:       () => onSelect(TvTab.library),
+            onRight:     onRailRight,
+          ),
+          const SizedBox(height: 8),
+          _RailItem(
+            icon:        Icons.shuffle_rounded,
+            label:       'Mix',
+            selected:    selected == TvTab.mix,
+            accentColor: accentColor,
+            focusNode:   mixFocusNode,
+            onTap:       () => onSelect(TvTab.mix),
             onRight:     onRailRight,
           ),
           const SizedBox(height: 8),

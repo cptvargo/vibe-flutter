@@ -678,9 +678,7 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
       final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
       if (mounted) {
         setState(() { _tracks = items; _loading = false; });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _playAllFocus.requestFocus();
-        });
+        // First track gets autoFocus: true in the builder below.
       }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
@@ -816,10 +814,11 @@ class _TvAlbumDetailState extends ConsumerState<TvAlbumDetailScreen> {
                               itemBuilder: (context, index) {
                                 final t = _tracks[index];
                                 return _TrackRow(
-                                  index:  index,
-                                  track:  t,
-                                  accent: ambient.waveformActive,
-                                  onTap:  () => _playFrom(index),
+                                  index:     index,
+                                  track:     t,
+                                  accent:    ambient.waveformActive,
+                                  onTap:     () => _playFrom(index),
+                                  autoFocus: index == 0,
                                 );
                               },
                             ),
@@ -890,11 +889,17 @@ class _DetailPlayButton extends StatefulWidget {
   final Color        color;
   final VoidCallback onTap;
   final FocusNode?   focusNode;
+  final String       label;
+  final IconData     icon;
+  final bool         loading;
   const _DetailPlayButton({
     required this.accent,
     required this.color,
     required this.onTap,
     this.focusNode,
+    this.label   = 'Play All',
+    this.icon    = Icons.play_arrow_rounded,
+    this.loading = false,
   });
   @override State<_DetailPlayButton> createState() => _DetailPlayButtonState();
 }
@@ -932,16 +937,22 @@ class _DetailPlayButtonState extends State<_DetailPlayButton> {
               ),
             ],
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.play_arrow_rounded, color: Colors.white, size: 24),
-              SizedBox(width: 8),
-              Text('Play All', style: TextStyle(
-                color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700,
-              )),
-            ],
-          ),
+          child: widget.loading
+              ? const SizedBox(
+                  width: 20, height: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(widget.icon, color: Colors.white, size: 24),
+                    const SizedBox(width: 8),
+                    Text(widget.label, style: const TextStyle(
+                      color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700,
+                    )),
+                  ],
+                ),
         ),
       ),
     );
@@ -1054,7 +1065,7 @@ class _TrackRowState extends State<_TrackRow> {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-//  TV Artist Albums Screen
+//  TV Artist Page — two-panel layout: hero image left, discography right
 // ════════════════════════════════════════════════════════════════════════════
 class TvArtistAlbumsScreen extends ConsumerStatefulWidget {
   final String artistId;
@@ -1071,9 +1082,12 @@ class TvArtistAlbumsScreen extends ConsumerStatefulWidget {
 }
 
 class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
-  List<Map<String, dynamic>> _albums  = [];
-  bool                       _loading = true;
+  List<Map<String, dynamic>> _albums   = [];
+  int                        _total    = 0;
+  bool                       _loading  = true;
+  bool                       _shuffling = false;
 
+  final _shuffleFocus   = FocusNode(debugLabel: 'artistShuffle');
   final _gridFirstFocus = FocusNode(debugLabel: 'artistAlbumFirst');
 
   @override
@@ -1084,6 +1098,7 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
 
   @override
   void dispose() {
+    _shuffleFocus.dispose();
     _gridFirstFocus.dispose();
     super.dispose();
   }
@@ -1093,9 +1108,9 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
       final result = await JellyfinApi.getArtistAlbums(widget.artistId);
       final items  = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
       if (mounted) {
-        setState(() { _albums = items; _loading = false; });
+        setState(() { _albums = items; _total = result['TotalRecordCount'] as int? ?? items.length; _loading = false; });
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _gridFirstFocus.requestFocus();
+          if (mounted) _shuffleFocus.requestFocus();
         });
       }
     } catch (_) {
@@ -1103,9 +1118,28 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
     }
   }
 
+  Future<void> _shuffleAll() async {
+    if (_shuffling) return;
+    setState(() => _shuffling = true);
+    try {
+      final res    = await JellyfinApi.getArtistAllTracks(widget.artistId);
+      final raw    = ((res['Items'] as List?) ?? []).cast<Map<String, dynamic>>();
+      if (raw.isEmpty || !mounted) return;
+      final tracks = List.of(raw.map(VibeTrack.fromJellyfin))..shuffle();
+      await ref.read(audioHandlerProvider).playTracks(tracks, playbackContext: 'album');
+      if (!mounted) return;
+      Navigator.of(context).push(PageRouteBuilder(
+        pageBuilder: (_, anim, __) =>
+            FadeTransition(opacity: anim, child: const TvNowPlayingScreen()),
+        transitionDuration: const Duration(milliseconds: 280),
+      ));
+    } catch (_) {}
+    if (mounted) setState(() => _shuffling = false);
+  }
+
   void _openAlbum(Map<String, dynamic> album) {
-    final id    = album['Id']          as String? ?? '';
-    final name  = album['Name']        as String? ?? '';
+    final id     = album['Id']          as String? ?? '';
+    final name   = album['Name']        as String? ?? '';
     final artist = album['AlbumArtist'] as String? ?? widget.artistName;
     if (id.isEmpty) return;
     Navigator.of(context).push(PageRouteBuilder(
@@ -1124,7 +1158,8 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ambient = ref.watch(ambientThemeProvider);
+    final ambient   = ref.watch(ambientThemeProvider);
+    final artUrl    = JellyfinApi.imageUrl(widget.artistId, size: 600);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -1144,53 +1179,167 @@ class _TvArtistAlbumsState extends ConsumerState<TvArtistAlbumsScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              TvAmbientBackground(ambient: ambient),
-              const ColoredBox(color: Color(0x44000000)),
+              TvAmbientBackground(ambient: ambient, artUrl: artUrl),
+              const ColoredBox(color: Color(0x55000000)),
               SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(40, 32, 40, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          _DetailBackButton(
-                            accent: ambient.waveformActive,
-                            onTap:  () => Navigator.maybePop(context),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            child: Text(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // ── Left panel: artist hero ──────────────────────────────
+                    SizedBox(
+                      width: MediaQuery.of(context).size.width * 0.33,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(40, 32, 28, 32),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _DetailBackButton(
+                              accent: ambient.waveformActive,
+                              onTap:  () => Navigator.maybePop(context),
+                            ),
+                            const SizedBox(height: 28),
+
+                            // Artist image — large circle
+                            Center(
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  maxWidth:  MediaQuery.of(context).size.width * 0.22,
+                                  maxHeight: MediaQuery.of(context).size.width * 0.22,
+                                ),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:      Colors.black.withAlpha(0xBB),
+                                      blurRadius: 50,
+                                      offset:     const Offset(0, 16),
+                                      spreadRadius: -8,
+                                    ),
+                                    BoxShadow(
+                                      color:      ambient.artworkGlow.withAlpha(0x44),
+                                      blurRadius: 40,
+                                    ),
+                                  ],
+                                ),
+                                child: ClipOval(
+                                  child: CachedNetworkImage(
+                                    imageUrl:    artUrl,
+                                    fit:         BoxFit.cover,
+                                    placeholder: (_, _) => _ArtistHeroPlaceholder(
+                                        name: widget.artistName),
+                                    errorWidget: (_, _, _) => _ArtistHeroPlaceholder(
+                                        name: widget.artistName),
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 24),
+
+                            // Artist name
+                            Text(
                               widget.artistName,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 26,
+                                color:      Colors.white,
+                                fontSize:   24,
                                 fontWeight: FontWeight.w800,
+                                height:     1.2,
                                 letterSpacing: -0.3,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      Expanded(
-                        child: _loading
-                            ? const Center(child: CircularProgressIndicator(
-                                color: Color(0xFF7C3AED), strokeWidth: 2))
-                            : _AlbumGrid(
-                                albums:         _albums,
-                                accent:         ambient.waveformActive,
-                                firstFocusNode: _gridFirstFocus,
-                                onTap:          _openAlbum,
+
+                            const SizedBox(height: 8),
+
+                            // Album / track count
+                            if (!_loading)
+                              Text(
+                                '${_albums.length} album${_albums.length == 1 ? '' : 's'}',
+                                style: TextStyle(
+                                  color:    Colors.white.withAlpha(0x66),
+                                  fontSize: 14,
+                                ),
                               ),
+
+                            const SizedBox(height: 24),
+
+                            // Shuffle All button
+                            _DetailPlayButton(
+                              label:     'Shuffle All',
+                              icon:      Icons.shuffle_rounded,
+                              accent:    ambient.waveformActive,
+                              color:     ambient.playButtonColor,
+                              focusNode: _shuffleFocus,
+                              loading:   _shuffling,
+                              onTap:     _shuffleAll,
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+
+                    Container(width: 1, color: Colors.white.withAlpha(0x0F)),
+
+                    // ── Right panel: discography grid ────────────────────────
+                    Expanded(
+                      child: _loading
+                          ? const Center(child: CircularProgressIndicator(
+                              color: Color(0xFF7C3AED), strokeWidth: 2))
+                          : Padding(
+                              padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Discography',
+                                    style: TextStyle(
+                                      color:         Colors.white.withAlpha(0xBB),
+                                      fontSize:      13,
+                                      fontWeight:    FontWeight.w600,
+                                      letterSpacing: 2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  Expanded(
+                                    child: _AlbumGrid(
+                                      albums:         _albums,
+                                      accent:         ambient.waveformActive,
+                                      firstFocusNode: _gridFirstFocus,
+                                      onTap:          _openAlbum,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                  ],
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistHeroPlaceholder extends StatelessWidget {
+  final String name;
+  const _ArtistHeroPlaceholder({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
+    return ColoredBox(
+      color: const Color(0xFF16162A),
+      child: Center(
+        child: Text(
+          initial,
+          style: const TextStyle(
+            color:      Colors.white38,
+            fontSize:   64,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),

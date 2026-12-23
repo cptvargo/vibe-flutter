@@ -1,1 +1,1 @@
-enum TvTab { home, library, search }
+enum TvTab { home, library, mix, search }
