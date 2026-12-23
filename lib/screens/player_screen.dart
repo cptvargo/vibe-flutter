@@ -2635,6 +2635,15 @@ class _CastButtonState extends ConsumerState<_CastButton> {
     if (!mounted) return;
     setState(() { _connected = connected; _device = device; });
     ref.read(castConnectedProvider.notifier).state = connected;
+
+    final handler = ref.read(audioHandlerProvider);
+    if (connected) {
+      // Stop local playback — audio is now on the Cast device.
+      await handler.pause();
+    } else {
+      // Resume local playback when Cast session ends.
+      await handler.play();
+    }
   }
 
   Future<void> _onTap() async {
