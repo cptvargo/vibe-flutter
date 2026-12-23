@@ -2638,10 +2638,10 @@ class _CastButtonState extends ConsumerState<_CastButton> {
 
     final handler = ref.read(audioHandlerProvider);
     if (connected) {
-      // Stop local playback — audio is now on the Cast device.
+      handler.setCastBlocked(true);
       await handler.pause();
     } else {
-      // Resume local playback when Cast session ends.
+      handler.setCastBlocked(false);
       await handler.play();
     }
   }
@@ -2653,9 +2653,15 @@ class _CastButtonState extends ConsumerState<_CastButton> {
       if (!mounted) return;
       setState(() { _connected = false; _device = null; });
       ref.read(castConnectedProvider.notifier).state = false;
+      ref.read(audioHandlerProvider).setCastBlocked(false);
     } else {
+      // Block and pause local audio immediately — before the chooser opens
+      // and before onSessionStarted fires. Prevents any automatic play()
+      // calls (media buttons, notifications) during the connection window.
+      final handler = ref.read(audioHandlerProvider);
+      handler.setCastBlocked(true);
+      await handler.pause();
       await svc.castTrack(widget.item);
-      // Session events fire via onSessionChanged; no need to poll here.
     }
   }
 

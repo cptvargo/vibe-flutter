@@ -116,6 +116,11 @@ class VibeAudioHandler extends BaseAudioHandler with SeekHandler {
   bool _userPaused = false;
   bool get userPaused => _userPaused;
 
+  // Set to true while a Cast session is active so that any automatic or
+  // system-triggered play() calls don't restart the local audio stream.
+  bool _castBlocked = false;
+  void setCastBlocked(bool blocked) { _castBlocked = blocked; }
+
   // ── Sleep timer (implemented, UI not yet added) ──────────────────────────
   // TODO: add a sleep timer button to the player screen before shipping this.
   // DateTime? _sleepAt; // null = off
@@ -944,6 +949,7 @@ class VibeAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() async {
+    if (_castBlocked) return;
     _userPaused = false;
     // If the queue is empty but a track was restored from cold-start, load it
     // on first play tap rather than at startup (avoids unnecessary network use).
