@@ -121,6 +121,10 @@ class VibeAudioHandler extends BaseAudioHandler with SeekHandler {
   bool _castBlocked = false;
   void setCastBlocked(bool blocked) { _castBlocked = blocked; }
 
+  // Called when _hardSkipTo loads a new track while Cast is active.
+  // The Cast button widget registers this to reload the Cast device.
+  void Function(MediaItem)? onCastTrackReady;
+
   // ── Sleep timer (implemented, UI not yet added) ──────────────────────────
   // TODO: add a sleep timer button to the player screen before shipping this.
   // DateTime? _sleepAt; // null = off
@@ -716,7 +720,12 @@ class VibeAudioHandler extends BaseAudioHandler with SeekHandler {
           AudioSource.uri(Uri.parse(url), tag: item));
       _reportStarted(item.id);
       queue.add(List.unmodifiable(_queue));
-      _primary.play(); // _loading cleared by _onPrimaryState on first playing:true
+      if (_castBlocked) {
+        _loading = false; // no local play — clear loading state manually
+        onCastTrackReady?.call(item); // tell Cast to load the new track
+      } else {
+        _primary.play(); // _loading cleared by _onPrimaryState on first playing:true
+      }
     } catch (_) {
       _loading = false;
     }

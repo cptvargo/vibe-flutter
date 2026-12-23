@@ -22,6 +22,9 @@ final playerOpenProvider = StateProvider<bool>((ref) => false);
 // True when a Cast (Chromecast) session is active
 final castConnectedProvider = StateProvider<bool>((ref) => false);
 
+// True when Cast is actively playing (false = paused or not connected)
+final castPlayingProvider = StateProvider<bool>((ref) => false);
+
 // True when the currently playing track is from the AI library
 final isAIProvider = StateProvider<bool>((ref) => false);
 

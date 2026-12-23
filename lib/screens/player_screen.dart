@@ -897,15 +897,8 @@ class _ContentState extends ConsumerState<_Content> {
                         size: 72, iconSize: 34,
                         intensity: 1.0,
                         palette: palette,
-                        customIcon: isPlaying ? const _ThinPauseIcon(height: 20) : null,
-                        onTap: () {
-                          final cast = ref.read(castServiceProvider);
-                          if (ref.read(castConnectedProvider)) {
-                            isPlaying ? cast.castPause() : cast.castPlay();
-                          } else {
-                            isPlaying ? handler.pause() : handler.play();
-                          }
-                        },
+                        customIcon: _effectivePlaying(ref, isPlaying) ? const _ThinPauseIcon(height: 20) : null,
+                        onTap: () => _castAwarePlayPause(ref, isPlaying),
                       ),
                       const SizedBox(width: 20),
                       _PlainIconButton(
@@ -1239,21 +1232,15 @@ class _ContentState extends ConsumerState<_Content> {
                                             stream: widget.handler.playbackState,
                                             builder: (ctx, snap) {
                                               final playing = snap.data?.playing ?? false;
+                                              final eff = _effectivePlaying(ref, playing);
                                               return _PlainIconButton(
-                                                icon: playing
+                                                icon: eff
                                                     ? Icons.pause_rounded
                                                     : Icons.play_arrow_rounded,
                                                 iconSize: 28,
                                                 inactiveColor: Colors.white.withAlpha(0xDD),
                                                 activeColor: Colors.white,
-                                                onTap: () {
-                                                  final cast = ref.read(castServiceProvider);
-                                                  if (ref.read(castConnectedProvider)) {
-                                                    playing ? cast.castPause() : cast.castPlay();
-                                                  } else {
-                                                    playing ? widget.handler.pause() : widget.handler.play();
-                                                  }
-                                                },
+                                                onTap: () => _castAwarePlayPause(ref, playing),
                                               );
                                             },
                                           ),
@@ -2352,15 +2339,8 @@ class _LandscapeControls extends ConsumerWidget {
                         size: 60, iconSize: 28,
                         intensity: 1.0,
                         palette: palette,
-                        customIcon: isPlaying ? const _ThinPauseIcon(height: 16) : null,
-                        onTap: () {
-                          final cast = ref.read(castServiceProvider);
-                          if (ref.read(castConnectedProvider)) {
-                            isPlaying ? cast.castPause() : cast.castPlay();
-                          } else {
-                            isPlaying ? handler.pause() : handler.play();
-                          }
-                        },
+                        customIcon: _effectivePlaying(ref, isPlaying) ? const _ThinPauseIcon(height: 16) : null,
+                        onTap: () => _castAwarePlayPause(ref, isPlaying),
                       ),
                       const SizedBox(width: 20),
                       _PlainIconButton(
@@ -2591,6 +2571,33 @@ class _LandscapeQueuePanel extends StatelessWidget {
   }
 }
 
+// ── Cast play/pause helpers ──────────────────────────────────────────────────
+
+// Returns the effective "is playing" state: Cast state when casting, local otherwise.
+bool _effectivePlaying(WidgetRef ref, bool localPlaying) {
+  if (ref.watch(castConnectedProvider)) return ref.watch(castPlayingProvider);
+  return localPlaying;
+}
+
+// Routes play/pause to Cast or local handler depending on connection state.
+void _castAwarePlayPause(WidgetRef ref, bool localPlaying) {
+  final castConnected = ref.read(castConnectedProvider);
+  if (castConnected) {
+    final castPlaying = ref.read(castPlayingProvider);
+    final svc = ref.read(castServiceProvider);
+    if (castPlaying) {
+      svc.castPause();
+      ref.read(castPlayingProvider.notifier).state = false;
+    } else {
+      svc.castPlay();
+      ref.read(castPlayingProvider.notifier).state = true;
+    }
+  } else {
+    final handler = ref.read(audioHandlerProvider);
+    localPlaying ? handler.pause() : handler.play();
+  }
+}
+
 // ── Cast button (Android only) ──────────────────────────────────────────────
 class _CastButton extends ConsumerStatefulWidget {
   final MediaItem item;
@@ -2623,6 +2630,12 @@ class _CastButtonState extends ConsumerState<_CastButton> {
       _updateConnection(connected);
     };
 
+    // When the user skips while casting, reload the new track on the Cast device.
+    ref.read(audioHandlerProvider).onCastTrackReady = (item) {
+      if (!mounted) return;
+      ref.read(castServiceProvider).castTrack(item);
+    };
+
     final conn   = await svc.isConnected();
     final device = conn ? await svc.getDeviceName() : null;
     if (!mounted) return;
@@ -2640,8 +2653,10 @@ class _CastButtonState extends ConsumerState<_CastButton> {
     if (connected) {
       handler.setCastBlocked(true);
       await handler.pause();
+      ref.read(castPlayingProvider.notifier).state = true; // Cast autoplays on connect
     } else {
       handler.setCastBlocked(false);
+      ref.read(castPlayingProvider.notifier).state = false;
       await handler.play();
     }
   }
@@ -2653,6 +2668,7 @@ class _CastButtonState extends ConsumerState<_CastButton> {
       if (!mounted) return;
       setState(() { _connected = false; _device = null; });
       ref.read(castConnectedProvider.notifier).state = false;
+      ref.read(castPlayingProvider.notifier).state = false;
       ref.read(audioHandlerProvider).setCastBlocked(false);
     } else {
       // Block and pause local audio immediately — before the chooser opens
@@ -2663,6 +2679,12 @@ class _CastButtonState extends ConsumerState<_CastButton> {
       await handler.pause();
       await svc.castTrack(widget.item);
     }
+  }
+
+  @override
+  void dispose() {
+    ref.read(audioHandlerProvider).onCastTrackReady = null;
+    super.dispose();
   }
 
   @override
