@@ -76,15 +76,17 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val session = castContext?.sessionManager?.currentCastSession ?: return super.onKeyDown(keyCode, event)
+        val am = getSystemService(AUDIO_SERVICE) as AudioManager
         return when (keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> {
-                val current = session.volume
-                session.volume = (current + 0.05).coerceAtMost(1.0)
+                session.volume = (session.volume + 0.05).coerceAtMost(1.0)
+                // Show the native volume overlay without changing phone audio stream.
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
                 true
             }
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                val current = session.volume
-                session.volume = (current - 0.05).coerceAtLeast(0.0)
+                session.volume = (session.volume - 0.05).coerceAtLeast(0.0)
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
                 true
             }
             else -> super.onKeyDown(keyCode, event)
