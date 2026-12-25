@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../api/jellyfin_api.dart';
 import '../../api/jellyfin_models.dart';
 import '../../providers.dart';
+import 'tv_library_screen.dart';
 
 class TvSearchScreen extends ConsumerStatefulWidget {
   const TvSearchScreen({super.key});
@@ -72,21 +73,36 @@ class _TvSearchScreenState extends ConsumerState<TvSearchScreen> {
     final id   = item['Id']   as String? ?? '';
     if (id.isEmpty) return;
 
-    final handler = ref.read(audioHandlerProvider);
-
     if (type == 'Audio') {
       final track = VibeTrack.fromJellyfin(item);
-      await handler.playTracks([track]);
+      await ref.read(audioHandlerProvider).playTracks([track]);
     } else if (type == 'MusicAlbum') {
-      try {
-        final result = await JellyfinApi.getAlbumTracks(id);
-        final raw = (result['Items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-        if (raw.isEmpty || !mounted) return;
-        final tracks = raw.map((j) => VibeTrack.fromJellyfin(j)).toList();
-        await handler.playTracks(tracks);
-      } catch (_) {}
+      final name   = item['Name']        as String? ?? '';
+      final artist = item['AlbumArtist'] as String? ?? '';
+      if (!mounted) return;
+      Navigator.of(context).push(PageRouteBuilder(
+        pageBuilder: (_, anim, __) => FadeTransition(
+          opacity: anim,
+          child: TvAlbumDetailScreen(
+            albumId:    id,
+            albumName:  name,
+            artistName: artist,
+            artUrl:     JellyfinApi.imageUrl(id, size: 600),
+          ),
+        ),
+        transitionDuration: const Duration(milliseconds: 250),
+      ));
+    } else if (type == 'MusicArtist') {
+      final name = item['Name'] as String? ?? '';
+      if (!mounted) return;
+      Navigator.of(context).push(PageRouteBuilder(
+        pageBuilder: (_, anim, __) => FadeTransition(
+          opacity: anim,
+          child: TvArtistAlbumsScreen(artistId: id, artistName: name),
+        ),
+        transitionDuration: const Duration(milliseconds: 250),
+      ));
     }
-    // MusicArtist: could navigate to artist screen; for now ignore
   }
 
   @override
